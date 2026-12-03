@@ -1,7 +1,7 @@
 // One rule for every place a start and end are entered: the end must come after
 // the start. The wording matches Add Event's existing message.
-export const END_TIME_MESSAGE = "End time must be after the start time."
-export const END_DATE_MESSAGE = "End date must be after the start date."
+const END_TIME_MESSAGE = "End time must be after the start time."
+const END_DATE_MESSAGE = "End date must be after the start date."
 export const MISSING_TIME_MESSAGE = "Add a start and end time."
 
 const clockMinutes = (value: string | undefined) => {

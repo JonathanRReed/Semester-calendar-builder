@@ -124,13 +124,13 @@ const WEEKDAY_ALIASES: Record<string, DayOfWeek> = {
 }
 
 /** A weekday name or a two-letter-or-longer alias ("Mo", "Thurs."). Single letters are ambiguous. */
-export function normalizeBackupDay(value: unknown): DayOfWeek | null {
+function normalizeBackupDay(value: unknown): DayOfWeek | null {
   if (typeof value !== "string") return null
   return WEEKDAY_ALIASES[value.trim().toLowerCase().replace(/\.$/, "")] ?? null
 }
 
 /** "H:MM" or "HH:MM" from 00:00 to 23:59, returned zero-padded; otherwise null. */
-export function normalizeClockTime(value: unknown): string | null {
+function normalizeClockTime(value: unknown): string | null {
   if (typeof value !== "string") return null
   const m = value.trim().match(/^(\d{1,2}):(\d{2})$/)
   if (!m) return null

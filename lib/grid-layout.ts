@@ -5,13 +5,13 @@ export const SLOT_PX = 32
 export const SLOT_MIN = 30
 export const GRID_START_MIN = 8 * 60
 export const GRID_SLOTS = 29 // 8:00 AM to 10:30 PM
-export const GRID_END_MIN = GRID_START_MIN + GRID_SLOTS * SLOT_MIN
+const GRID_END_MIN = GRID_START_MIN + GRID_SLOTS * SLOT_MIN
 const PX_PER_MIN = SLOT_PX / SLOT_MIN
 
 /** Shorter meetings are drawn as 15 minutes; lanes use the drawn size so nothing overlaps. */
-export const MIN_CARD_MIN = 15
+const MIN_CARD_MIN = 15
 /** Lanes side by side before the rest of a crowded slot folds into a "+N" chip. */
-export const MAX_LANES = 2
+const MAX_LANES = 2
 
 interface Timed {
   startCT: string
@@ -139,7 +139,7 @@ export function layoutDayEvents<T extends Timed>(events: readonly T[]): DayLayou
 }
 
 /** Width of the "+N" strip beside a folded slot's card. */
-export const CHIP_PX = 34
+const CHIP_PX = 34
 
 /** CSS box for a card that shares its slot with a "+N" chip, and for the chip. */
 export const besideChipBox = { left: "4px", width: `calc(100% - 8px - ${CHIP_PX + 3}px)` }

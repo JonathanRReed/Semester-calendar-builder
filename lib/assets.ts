@@ -9,7 +9,6 @@ export const FONT_ASSETS = {
 export const LOGO_ASSETS = {
   favicon192: "/favicon-192x192.png",
   favicon512: "/favicon-512x512.png",
-  full: "/logo/logo-og.png",
   logo: "/logo/logo.png",
   footer: "/logo/logo-footer-600w.png",
 } as const

@@ -292,7 +292,7 @@ const thanksgivingIn = (year: number) => nthWeekday(year, 11, 4, 4) // fourth Th
 const finalsStartIn = (year: number) => plusDays(thanksgivingIn(year), 12)
 
 /** Important dates for the example fall term: this fall, or next fall once this one has ended. */
-export function exampleImportantDates(now: Date = new Date()): ImportantDate[] {
+function exampleImportantDates(now: Date = new Date()): ImportantDate[] {
   const today = utcDay(now.getFullYear(), now.getMonth() + 1, now.getDate())
   let year = now.getFullYear()
   if (today > plusDays(finalsStartIn(year), 11)) year += 1 // after commencement

@@ -71,7 +71,7 @@ interface EditableRow {
 const DAY_BUTTONS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 /** Most rows one import takes, so a huge paste can't freeze the tab. */
-export const MAX_IMPORT_ROWS = 200
+const MAX_IMPORT_ROWS = 200
 
 const sentence = (text: string) => {
   const trimmed = text.trim()
