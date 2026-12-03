@@ -339,9 +339,12 @@ const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
 // as "REC 105" or "LEC 2" is as likely a building, so it is read as a room, as it always was.
 const MEETING_NAME_RE = /^(?:group|section|week|part|session|lecture|recitation|discussion|tutorial|module|cohort|team|meeting|day|exam|quiz|test)\s?\d/i
 // "Room: REC 105" on the meeting line names the room outright, whatever the word is.
-const ROOM_LABEL_END_RE = /\b(?:room|rm|location|building|bldg)\s*[:#]?\s*$/i
-// Any other label says what the value is, and it is not a room: "Section: LEC 001", "Term: Session 1".
-const OTHER_LABEL_END_RE = /[A-Za-z]\s*:\s*$/
+const ROOM_LABEL_END_RE = /\b(?:room|classroom|rm|location|building|bldg)\s*[:#]?\s*$/i
+// These labels say what the value is, and it is not a room: "Section: LEC 001", "Term: Fall 2026".
+// A label that isn't listed decides nothing, so "Classroom: Hall 201" and a "Time:" left in
+// front of a room once its time is read are judged by the room's own name.
+const OTHER_LABEL_END_RE =
+  /\b(?:section|sec|term|semester|session|component|type|instructor|professor|teacher|platform|course|class|subject|catalog|crn|nbr|number|no|id|code|credits?|units?|status|mode|format|delivery|method|group|part|level|dates?|starts?|ends?|begins|seats|capacity|enrolled|waitlist|grading|notes?|title|name|career|program|college|department|dept)\s*[:#]\s*$/i
 // Words that name either. Only a number of one or two digits makes them a label:
 // "Lab 1" is the first lab, "Lab 201" and "Lab 12B" are rooms.
 const MEETING_OR_PLACE_RE = /^(?:lab|unit|block|class)\s?\d{1,2}$/i
