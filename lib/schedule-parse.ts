@@ -336,10 +336,22 @@ function isSmartDayToken(token: string): boolean {
   return !!bare && (SMART_DAY_RE.test(bare) || CASED_COMPACT_DAYS_RE.test(bare)) && parseDayToken(bare) !== null
 }
 
-/** The first course code on a line, skipping day letters followed by a time range. */
+// Words that come before a year or a number in headings and places: "Fall 2026", "Room 1010", "Week 1000".
+const NOT_A_SUBJECT = new Set([
+  "fall", "term", "sem", "jan", "feb", "mar", "apr", "may", "jun", "june", "jul", "july", "aug", "sep", "sept", "oct", "nov", "dec",
+  "room", "rm", "hall", "bldg", "year", "yr", "week", "wk",
+])
+
+/** "Fall 2026" or "Room 1010": a season, month or place word before four digits is not a course code. */
+function isHeadingNumber(match: RegExpMatchArray): boolean {
+  return NOT_A_SUBJECT.has((match[1] ?? "").toLowerCase()) && /^\d{4}$/.test(match[2] ?? "")
+}
+
+/** The first course code on a line, skipping day letters followed by a time range and heading words before a year. */
 function findCourseCode(line: string): RegExpMatchArray | null {
   for (const match of line.matchAll(new RegExp(CODE_RE.source, "g"))) {
     const digitsAt = (match.index ?? 0) + match[0].indexOf(match[2] ?? "")
+    if (isHeadingNumber(match)) continue
     if (isSmartDayToken(match[1] ?? "") && TIME_RANGE_START_RE.test(line.slice(digitsAt))) continue
     return match
   }

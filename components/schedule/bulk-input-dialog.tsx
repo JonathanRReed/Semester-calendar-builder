@@ -16,7 +16,6 @@ import { generateRecurringEvents } from "@/lib/schedule-utils"
 import { countAddedConflicts } from "@/lib/conflict-utils"
 import {
   findDuplicateRows,
-  parseDayList,
   parseDayListStrict,
   parsePipeCourseLine,
   parseSmartText,
@@ -275,21 +274,19 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
   }
 
   const rowTimeProblems = (smartRows ?? []).map(rowTimeProblem)
-  const rowsNeedingTime = (smartRows ?? []).filter((row, i) => row.include && rowTimeProblems[i]).length
+  const rowDayProblems = (smartRows ?? []).map(rowDayProblem)
+  // A ticked row with a day or time problem blocks the import, so no row is dropped without a word.
+  const rowsNeedingFix = (smartRows ?? []).filter((row, i) => row.include && (rowTimeProblems[i] || rowDayProblems[i])).length
   const duplicateRows = duplicateRowMap(smartRows ?? [])
 
   const handleSmartImport = () => {
-    if (!smartRows || rowsNeedingTime > 0) return
+    if (!smartRows || rowsNeedingFix > 0) return
     const courses: CourseEvent[] = []
-    let skipped = 0
 
     for (const row of smartRows) {
       if (!row.include) continue
-      const days = parseDayList(row.daysText)
-      if (days.length === 0) {
-        skipped++
-        continue
-      }
+      const days = parseDayListStrict(row.daysText)
+      if (!days.ok) continue
       const base: Omit<CourseEvent, "id" | "day"> = {
         title: row.courseCode ? `${row.courseCode} ${row.title}`.trim() : row.title,
         courseCode: row.courseCode,
@@ -300,11 +297,11 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
         location: row.location,
         instructor: row.instructor.trim(),
       }
-      courses.push(...generateRecurringEvents(base, days))
+      courses.push(...generateRecurringEvents(base, days.days))
     }
 
     if (courses.length === 0) {
-      toast.error("No rows ready to import — set days for each course")
+      toast.error("No rows are ticked. Tick a row to import it.")
       return
     }
 
@@ -312,7 +309,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     onImport({ courses, studyBlocks: [], importantDates: [] })
     toast.success(`Added ${courses.length} course event(s)`, {
       description: [
-        skipped > 0 ? `${skipped} row(s) skipped (no days)` : "",
         conflicts > 0 ? `⚠ ${conflicts} new conflict(s)` : "",
         smartLeftOver.length > 0 ? `${smartLeftOver.length} more course(s) are left in the box. Detect again to review them.` : "",
       ]
@@ -397,13 +393,13 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                 )}
                 {smartRows.map((row, i) => {
                   const timeProblem = row.include ? rowTimeProblems[i] ?? null : null
-                  const dayProblem = row.include ? rowDayProblem(row) : null
+                  const dayProblem = row.include ? rowDayProblems[i] ?? null : null
                   const duplicateOf = duplicateRows.get(i)
                   const rowName = row.courseCode || row.title || `row ${i + 1}`
                   return (
                   <div
                     key={i}
-                    className={`rounded-lg border p-3 space-y-2 ${row.include ? (timeProblem ? "border-destructive/60" : "border-border") : "border-border/40 opacity-50"}`}
+                    className={`rounded-lg border p-3 space-y-2 ${row.include ? (timeProblem || dayProblem ? "border-destructive/60" : "border-border") : "border-border/40 opacity-50"}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-sm font-medium">
@@ -496,13 +492,13 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                   </div>
                   )
                 })}
-                {rowsNeedingTime > 0 && (
+                {rowsNeedingFix > 0 && (
                   <p className="text-xs text-destructive" role="status">
-                    {rowsNeedingTime === 1 ? "1 row needs its" : `${rowsNeedingTime} rows need their`} times fixed before importing. Fix
-                    the times or untick the row.
+                    {rowsNeedingFix === 1 ? "1 row needs" : `${rowsNeedingFix} rows need`} fixing before you can import. Fix the days or
+                    times, or untick the row.
                   </p>
                 )}
-                <Button onClick={handleSmartImport} disabled={rowsNeedingTime > 0}>
+                <Button onClick={handleSmartImport} disabled={rowsNeedingFix > 0}>
                   <CheckCircle2 className="w-4 h-4 mr-1.5" />
                   Import {smartRows.filter((r) => r.include).length} course(s)
                 </Button>

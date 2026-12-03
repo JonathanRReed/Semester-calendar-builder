@@ -14,7 +14,7 @@ Start with `Load Example Semester` or add your own events. Set the term's start 
 
 For one event, choose `Add Event`, select its type, enter the time and location, and save. For several courses, open `Manage Data`, then `Add Semester Info`.
 
-Smart Paste accepts text from a registrar, Banner, Workday, or a syllabus. Review and correct the detected courses before importing; nothing is added silently. Lines it could not read are listed under the preview, and a row needs a start and end time before it can be imported. Bulk Format accepts one course per line:
+Smart Paste accepts text from a registrar, Banner, Workday, or a syllabus. Review and correct the detected courses before importing; nothing is added silently. Lines it could not read are listed under the preview, and a ticked row needs days and a start and end time before it can be imported. Bulk Format accepts one course per line:
 
 ```text
 CS 101 | Intro to Programming | MWF | 09:30-10:45 | Hall 201 | Dr. Smith

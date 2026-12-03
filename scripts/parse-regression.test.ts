@@ -212,3 +212,25 @@ test("a second meeting pattern for a course keeps its own days and time", () => 
   const one = parseSmartText("ART 100 Seminar MW 09:00-10:00\nLocation: Hall 201")
   assert.deepEqual(one.map(r => [r.days, r.startCT, r.location]), [[["Mon", "Wed"], "09:00", "Hall 201"]])
 })
+
+test("a heading with a season, month or place word before a year is not a course", () => {
+  const noCourse = "no course was found on this line. If it is one, add it with Bulk Format or Quick Add."
+  for (const heading of ["Fall 2026 class list", "FALL 2026", "Term 2026", "Sept 2026 schedule", "Room 1010", "Hall 1010", "Bldg 2200", "Year 2027", "Week 1000"]) {
+    const rows = parseSmartText(heading)
+    assert.equal(rows.length, 0, heading)
+    assert.deepEqual(rows.unmatched.map(u => u.reason), [noCourse], heading)
+  }
+  // A Days line under a heading does not attach to a made-up course.
+  const paste = parseSmartText("Fall 2026 class list\nDays: MWF\nMATH 2413 Calculus I MWF 9:00-9:50 AM\nCS 1337 Computer Science I TR 1:00-2:15 PM\nPSYC 2301 Intro to Psychology MW 11:00-12:15")
+  assert.deepEqual(paste.map(r => [r.courseCode, r.days, r.startCT]), [
+    ["MATH 2413", ["Mon", "Wed", "Fri"], "09:00"],
+    ["CS 1337", ["Tue", "Thu"], "13:00"],
+    ["PSYC 2301", ["Mon", "Wed"], "11:00"],
+  ])
+  assert.deepEqual(paste.unmatched.map(u => [u.line, u.reason]), [
+    [1, noCourse],
+    [2, "this line looks like part of a course listing, but no course code came before it. Paste it together with its course."],
+  ])
+  // A course code after the heading words on the same line is still found.
+  assert.deepEqual(parseSmartText("Fall 2026: MATH 2413 MWF 9:00-9:50").map(r => r.courseCode), ["MATH 2413"])
+})
