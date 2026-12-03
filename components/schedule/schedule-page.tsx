@@ -145,6 +145,7 @@ export default function SchedulePage() {
 
   // Auto-save when data changes (debounced) — surface storage failures instead of losing data silently.
   useEffect(() => {
+    if (!isLoaded) return
     // Nothing to save until something changes after loading.
     const loaded = loadedRef.current
     if (
