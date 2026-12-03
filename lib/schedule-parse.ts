@@ -335,7 +335,8 @@ const MEETING_LABEL_RE = /^(?:days?|times?|meeting\s+patterns?)\s*:/i
 // A place line is kept as the place, so a room range like "210-215" is never read as a time.
 const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
 // Words that name a part of a course rather than a place, as in "Group 2" or "Week 4".
-const MEETING_NAME_RE = /^(?:group|grp|section|sec|lab|week|wk|part|session|lecture|lec|recitation|rec|discussion|disc|tutorial|tut|unit|module|cohort|team|block|class|meeting|day|exam|quiz|test)\s?\d/i
+// Only with a number of one or two digits: "Lab 1" is the first lab, "Lab 201" is a room.
+const MEETING_NAME_RE = /^(?:group|grp|section|sec|lab|week|wk|part|session|lecture|lec|recitation|rec|discussion|disc|tutorial|tut|unit|module|cohort|team|block|class|meeting|day|exam|quiz|test)\s?\d{1,2}$/i
 // Digits that open a time range ("0930-1045", "1300 to 14:15"), so "MWF 0930" is days and a time, not a course code.
 const TIME_RANGE_START_RE = /^\d{3,4}\s*(?:[-–—]|to\b)\s*(?:\d{3,4}|\d{1,2}:\d{2})(?!\d)/i
 

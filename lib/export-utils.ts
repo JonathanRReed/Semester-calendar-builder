@@ -151,8 +151,9 @@ function descriptionFor(event: ScheduleEvent): string {
   return ""
 }
 
+// Zero credits is a real value, so only a missing one counts as blank.
 function creditsFor(event: ScheduleEvent): string {
-  return "credits" in event && event.credits ? String(event.credits) : ""
+  return "credits" in event && event.credits !== undefined && event.credits !== null ? String(event.credits) : ""
 }
 
 /** Groups meetings into the series they export as. Each group lists its meetings in input order. */

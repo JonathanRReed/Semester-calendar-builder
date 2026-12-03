@@ -178,6 +178,16 @@ test("a meeting that leaves the instructor or credits blank joins the series tha
   assert.deepEqual(byDay(generateICSFile(unsure, [], semester)), [["FR", "Instructor: Dr. Park", ""], ["MO", "Instructor: Dr. Lee", ""], ["WE", "", ""]])
 })
 
+test("zero credits is a value of its own in a calendar export, not a blank", () => {
+  const byDay = (ics: string) => events(ics).map(e => [prop(e, "RRULE")!.match(/BYDAY=([A-Z,]+)/)![1], prop(e, "X-SCB-CREDITS") ?? ""]).sort()
+  // A zero-credit meeting does not take three credits from the other day.
+  const apart = [course({ id: "mon", credits: 0 }), course({ id: "wed", day: "Wed", credits: 3 })]
+  assert.deepEqual(byDay(generateICSFile(apart, [], semester)), [["MO", "0"], ["WE", "3"]])
+  // A meeting with no credits entered still joins the one that has them, zero included.
+  const zero = [course({ id: "mon", credits: 0 }), course({ id: "wed", day: "Wed" })]
+  assert.deepEqual(byDay(generateICSFile(zero, [], semester)), [["MO,WE", "0"]])
+})
+
 test("the example semester exports each class as one series", () => {
   const ics = generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester)
   const classes = events(ics).filter(e => prop(e, "X-SCB-TYPE") !== "study")
