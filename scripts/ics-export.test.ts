@@ -1,0 +1,126 @@
+import assert from "node:assert/strict"
+import { afterEach, test } from "node:test"
+import { setSystemTime } from "bun:test"
+import { generateICSFile, generateTextSummary, summarizeIcsExport } from "@/lib/export-utils"
+import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
+import type { CourseEvent, ImportantDate, ScheduleEvent, StudyBlock } from "@/types/schedule"
+
+const ZONES = ["Pacific/Kiritimati", "America/Los_Angeles", "Europe/London", "Asia/Kolkata"]
+const originalTZ = process.env.TZ
+afterEach(() => {
+  process.env.TZ = originalTZ
+  setSystemTime()
+})
+
+const semester = { startDate: "2026-01-13", endDate: "2026-01-26" }
+const course = (overrides: Partial<CourseEvent> = {}): CourseEvent => ({
+  id: "c1", title: "Seminar", courseCode: "STAT 200", section: "01", type: "inperson",
+  day: "Mon", startCT: "09:30", endCT: "10:45", location: "Hall", ...overrides,
+})
+const unfolded = (ics: string) => ics.replace(/\r\n /g, "")
+const events = (ics: string) => [...unfolded(ics).matchAll(/BEGIN:VEVENT\r\n(.*?)\r\nEND:VEVENT/gs)].map(m => m[1]!.split("\r\n"))
+const prop = (lines: string[], key: string) => lines.find(line => line.startsWith(key + ":"))?.slice(key.length + 1)
+const uids = (ics: string) => events(ics).map(e => prop(e, "UID")!)
+
+test("unlinked classes with a long shared title prefix get distinct UIDs built from their ids", () => {
+  const unlinked = [
+    course({ id: "separate-a", title: "X".repeat(50) + " first" }),
+    course({ id: "separate-b", title: "X".repeat(50) + " second", day: "Wed" }),
+  ]
+  const ids = uids(generateICSFile(unlinked, [], semester))
+  assert.deepEqual(ids.sort(), ["evt-separate-a@semester-calendar-builder", "evt-separate-b@semester-calendar-builder"])
+})
+
+test("a UID does not change when the title is edited", () => {
+  const before = uids(generateICSFile([course({ id: "keep" })], [], semester))
+  const after = uids(generateICSFile([course({ id: "keep", title: "Renamed", location: "Elsewhere" })], [], semester))
+  assert.deepEqual(after, before)
+})
+
+test("a group id equal to an important date id or another event id still gives unique UIDs", () => {
+  const evts = [course({ id: "x", recurrenceGroupId: "shared" }), course({ id: "y", day: "Tue", recurrenceGroupId: "evt-z" }), course({ id: "z", day: "Wed" })]
+  const dates: ImportantDate[] = [{ id: "shared", title: "Due", type: "deadline", date: "2026-01-20" }]
+  const ids = uids(generateICSFile(evts, dates, semester))
+  assert.equal(new Set(ids).size, ids.length)
+  assert.deepEqual(uids(generateICSFile(evts.toReversed(), dates, semester)).sort(), [...ids].sort())
+})
+
+test("the example semester exports no duplicate UID", () => {
+  const ids = uids(generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], IMPORTANT_DATES, { startDate: "2025-08-25", endDate: "2025-12-12" }))
+  assert.ok(ids.length > 20)
+  assert.equal(new Set(ids).size, ids.length)
+})
+
+test("no exported event has DTEND at or before DTSTART", () => {
+  const dates: ImportantDate[] = [
+    { id: "no-end", type: "exam", date: "2026-03-08", title: "Start only", startTime: "12:00" },
+    { id: "overnight", type: "exam", date: "2026-03-08", title: "Overnight exam", startTime: "23:30", endTime: "00:30" },
+    { id: "same", type: "exam", date: "2026-03-08", title: "Same", startTime: "10:00", endTime: "10:00" },
+    { id: "range", type: "break", date: "2026-03-10", endDate: "2026-03-08", title: "Backwards break" },
+  ]
+  const overnightClass = course({ id: "night", startCT: "23:30", endCT: "00:30" })
+  const ics = generateICSFile([overnightClass], dates, { startDate: "2026-01-26", endDate: "2026-01-26" })
+  const byUid = Object.fromEntries(events(ics).map(e => [prop(e, "UID")!.split("@")[0], e]))
+  assert.equal(prop(byUid["no-end"]!, "DTEND"), undefined)
+  assert.equal(prop(byUid["same"]!, "DTEND"), undefined)
+  assert.equal(prop(byUid["overnight"]!, "DTEND"), "20260309T003000")
+  assert.equal(prop(byUid["evt-night"]!, "DTEND"), "20260127T003000")
+  for (const e of events(ics)) {
+    const start = e.find(l => l.startsWith("DTSTART"))!.split(":")[1]!
+    const end = e.find(l => l.startsWith("DTEND"))?.split(":")[1]
+    if (end) assert.ok(end > start, `${prop(e, "UID")}: ${start} → ${end}`)
+  }
+})
+
+test("a break on a class day excludes that class when no semester dates are set", () => {
+  for (const zone of ZONES) {
+    process.env.TZ = zone
+    // Noon local time on Sunday, March 8, 2026 in this zone.
+    setSystemTime(new Date(2026, 2, 8, 12, 0, 0))
+    const sunday = [course({ day: "Sun", recurrenceGroupId: "sun" })]
+    const ics = generateICSFile(sunday, [{ id: "closed", type: "break", title: "Closed", date: "2026-03-08" }], null)
+    const lines = events(ics)[0]!
+    assert.equal(prop(lines, "DTSTART"), "20260308T093000", zone)
+    assert.equal(prop(lines, "EXDATE"), "20260308T093000", zone)
+    assert.equal(summarizeIcsExport(sunday, [{ id: "closed", type: "break", title: "Closed", date: "2026-03-08" }], null).breakExclusions, 1)
+  }
+})
+
+test("fixed dates give the same calendar days in every time zone, including Kiritimati in 1994", () => {
+  const results = ZONES.map(zone => {
+    process.env.TZ = zone
+    const ics = generateICSFile([course({ day: "Sat", startCT: "09:00", endCT: "09:50" })], [
+      { id: "b", type: "break", title: "Day off", date: "1994-12-31" },
+      { id: "d", type: "deadline", title: "Due", date: "1994-12-30", endDate: "1994-12-31" },
+    ], { startDate: "1994-12-30", endDate: "1994-12-31" })
+    return events(ics).map(e => e.filter(l => /^(DTSTART|DTEND|EXDATE|RRULE)/.test(l)))
+  })
+  assert.deepEqual(results[0]![0], ["DTSTART:19941231T090000", "DTEND:19941231T095000", "RRULE:FREQ=WEEKLY;BYDAY=SA;UNTIL=19941231T235959", "EXDATE:19941231T090000"])
+  for (const r of results) assert.deepEqual(r, results[0])
+})
+
+test("every content line, including the last, ends in CRLF", () => {
+  const ics = generateICSFile([course()], [], semester)
+  assert.ok(ics.endsWith("END:VCALENDAR\r\n"))
+  assert.ok(!/[^\r]\n/.test(ics))
+})
+
+test("the review counts study blocks apart from classes", () => {
+  const study: StudyBlock = { id: "s", type: "study", day: "Mon", title: "Library", startCT: "12:00", endCT: "13:00" }
+  const summary = summarizeIcsExport([study], [], semester)
+  assert.deepEqual([summary.classGroups, summary.studyGroups], [0, 1])
+  const both = summarizeIcsExport([course(), study], [], semester)
+  assert.deepEqual([both.classGroups, both.studyGroups], [1, 1])
+})
+
+test("the text summary counts courses once", () => {
+  const mwf: ScheduleEvent[] = (["Mon", "Wed", "Fri"] as const).map((day, i) => course({ id: `m${i}`, day, recurrenceGroupId: "g" }))
+  const study: StudyBlock = { id: "s", type: "study", day: "Tue", title: "Library", startCT: "12:00", endCT: "13:00" }
+  const text = generateTextSummary([...mwf, study])
+  assert.match(text, /Total Courses: 1\n/)
+  assert.match(text, /Study Blocks: 1\n/)
+  assert.match(text, /In-person Class Meetings: 3\n/)
+  const example = generateTextSummary([...SEED_COURSES, ...SEED_STUDY_BLOCKS])
+  // CS 101, MATH 151, UNIV 1101, ENGL 1302, PSYC 2301, CHEM 1110, HIST 1301. The exam sitting is not a course.
+  assert.match(example, /Total Courses: 7\n/)
+})
