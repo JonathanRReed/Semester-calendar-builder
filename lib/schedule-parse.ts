@@ -334,6 +334,8 @@ const CONTINUATION_RE = /^(?:days?|times?|meeting\s+patterns?|location|room|buil
 const MEETING_LABEL_RE = /^(?:days?|times?|meeting\s+patterns?)\s*:/i
 // A place line is kept as the place, so a room range like "210-215" is never read as a time.
 const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
+// Words that name a part of a course rather than a place, as in "Group 2" or "Week 4".
+const MEETING_NAME_RE = /^(?:group|grp|section|sec|lab|week|wk|part|session|lecture|lec|recitation|rec|discussion|disc|tutorial|tut|unit|module|cohort|team|block|class|meeting|day|exam|quiz|test)\s?\d/i
 // Digits that open a time range ("0930-1045", "1300 to 14:15"), so "MWF 0930" is days and a time, not a course code.
 const TIME_RANGE_START_RE = /^\d{3,4}\s*(?:[-–—]|to\b)\s*(?:\d{3,4}|\d{1,2}:\d{2})(?!\d)/i
 
@@ -533,8 +535,10 @@ export function parseSmartText(text: string): SmartParseResult {
       location = entry.place
     } else {
       // A building word/abbrev followed by a room number, e.g. "Hall 201", "SCI 120", "ECSS 2.410".
+      // On a later meeting a numbered label such as "Group 2" describes the meeting, not a
+      // room, so it can't replace the first meeting's place or make an online class in person.
       const roomMatch = [...residual.matchAll(/\b([A-Z][A-Za-z]+\s?\d{1,4}[A-Za-z]?(?:\.\d+)?|[A-Z]{2,4}\s?\d{1,4}[A-Za-z]?(?:\.\d+)?)(?![\w.])/g)]
-        .find((match) => !/^(?:section|sec)\b/i.test(match[0]))
+        .find((match) => !/^(?:section|sec)\b/i.test(match[0]) && !(inherited && MEETING_NAME_RE.test(match[0])))
       if (roomMatch) {
         location = roomMatch[0].trim()
         residual = residual.replace(roomMatch[0], " ").replace(/\s+/g, " ").trim()

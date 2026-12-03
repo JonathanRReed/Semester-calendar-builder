@@ -321,3 +321,18 @@ test("a class that runs past midnight is refused with the same reason at every i
   // CSV.
   assert.match(parseCSVToSchedule("Type,Title,Day,Start,End\ninperson,Night Lab,Sun,23:30,00:30").errors[0] ?? "", reason)
 })
+
+test("a numbered label on a later meeting is not a room", () => {
+  for (const label of ["Group 2", "Section 3", "Lab 1", "Week 4", "Part 2", "Session 1", "Recitation 5", "Tutorial 3"]) {
+    const online = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
+    assert.deepEqual(online.map((row) => [row.days.join(""), row.type, row.location]), [["MonWed", "online", "Online"], ["Fri", "online", "Online"]], label)
+    const inPerson = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Hall 201\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
+    assert.deepEqual(inPerson.map((row) => [row.type, row.location]), [["inperson", "Hall 201"], ["inperson", "Hall 201"]], label)
+  }
+  // A real room still wins, also next to a label.
+  for (const tail of ["Hall 201", "Group 2 Hall 201", "Hall 201 Group 2", "SCI 120"]) {
+    const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => row.type), ["online", "inperson"], tail)
+    assert.equal(rows[1]!.location, tail === "SCI 120" ? "SCI 120" : "Hall 201", tail)
+  }
+})
