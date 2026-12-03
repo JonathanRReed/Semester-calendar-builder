@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Footer } from '@/components/footer'
-import { LOGO_ASSETS } from '@/lib/assets'
+import { SOCIAL_CARD } from '@/lib/social-card'
 
 export const metadata: Metadata = {
   title: 'Privacy Policy for Semester Calendar Builder',
@@ -14,12 +14,7 @@ export const metadata: Metadata = {
     title: 'Privacy Policy for Semester Calendar Builder',
     description: 'Read the Semester Calendar Builder privacy policy covering local browser storage, exports, hosting logs, and student schedule data handling.',
     images: [
-      {
-        url: LOGO_ASSETS.full,
-        width: 1200,
-        height: 630,
-        alt: 'Semester Calendar Builder visual planner interface',
-      },
+      { ...SOCIAL_CARD },
     ],
   },
 }
