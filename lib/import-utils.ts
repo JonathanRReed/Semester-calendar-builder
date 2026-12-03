@@ -333,19 +333,88 @@ function unfoldICS(content: string): string {
   return content.replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "")
 }
 
+/** Decode RFC 5545 text escapes in one pass, so "\\n" stays a backslash and an "n". */
 function unescapeICS(text: string): string {
-  return text
-    .replace(/\\n/gi, "\n")
-    .replace(/\\,/g, ",")
-    .replace(/\\;/g, ";")
-    .replace(/\\\\/g, "\\")
+  return text.replace(/\\([\\;,nN])/g, (_, ch: string) => (ch === "n" || ch === "N" ? "\n" : ch))
 }
 
-function getProp(block: string, name: string): { value: string; params: string } | null {
-  const re = new RegExp(`(?:^|\\n)${name}((?:;[^:\\n]*)?):(.*)`, "i")
-  const m = block.match(re)
-  if (!m) return null
-  return { params: m[1] ?? "", value: (m[2] ?? "").trim() }
+interface ICSProperty {
+  name: string
+  params: string
+  value: string
+}
+
+/** Split one unfolded content line into name, parameters and value (a ":" inside a quoted parameter is not the separator). */
+function parseContentLine(line: string): ICSProperty | null {
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '"') inQuotes = !inQuotes
+    else if (ch === ":" && !inQuotes) {
+      const head = line.slice(0, i)
+      const semi = head.indexOf(";")
+      return {
+        name: (semi === -1 ? head : head.slice(0, semi)).toUpperCase(),
+        params: semi === -1 ? "" : head.slice(semi),
+        value: line.slice(i + 1),
+      }
+    }
+  }
+  return null
+}
+
+/** VEVENT components, found only as whole unfolded BEGIN:VEVENT / END:VEVENT lines. */
+function splitVEvents(content: string): ICSProperty[][] {
+  const events: ICSProperty[][] = []
+  let current: ICSProperty[] | null = null
+  let depth = 0
+  for (const rawLine of unfoldICS(content).split(/\r?\n/)) {
+    const line = rawLine.replace(/\r$/, "")
+    const marker = line.trim().toUpperCase()
+    if (marker === "BEGIN:VEVENT" && !current) {
+      current = []
+      depth = 0
+      continue
+    }
+    if (!current) continue
+    if (marker.startsWith("BEGIN:")) depth++ // nested component such as VALARM
+    else if (marker === "END:VEVENT" && depth === 0) {
+      events.push(current)
+      current = null
+      continue
+    } else if (marker.startsWith("END:")) depth = Math.max(0, depth - 1)
+    else if (depth === 0) {
+      const prop = parseContentLine(line)
+      if (prop) current.push(prop)
+    }
+  }
+  if (current) events.push(current) // a file cut off before END:VEVENT keeps what it has
+  return events
+}
+
+function getProp(props: ICSProperty[], name: string): { value: string; params: string } | null {
+  const found = props.find((prop) => prop.name === name)
+  return found ? { value: found.value.trim(), params: found.params } : null
+}
+
+/**
+ * The planner stores a class as weekly meetings on fixed weekdays. Any other rule
+ * (daily, monthly, every other week, "2nd Tuesday") cannot be shown and is refused.
+ */
+function unsupportedRecurrence(rrule: string): boolean {
+  const parts = new Map<string, string>()
+  for (const part of rrule.split(";")) {
+    const [key = "", value = ""] = part.split("=")
+    if (key) parts.set(key.trim().toUpperCase(), value.trim().toUpperCase())
+  }
+  if (parts.get("FREQ") !== "WEEKLY") return true
+  const interval = parts.get("INTERVAL")
+  if (interval !== undefined && interval !== "1") return true
+  const allowed = new Set(["FREQ", "INTERVAL", "BYDAY", "UNTIL", "COUNT", "WKST"])
+  for (const key of parts.keys()) if (!allowed.has(key)) return true
+  const byday = parts.get("BYDAY")
+  if (byday !== undefined && !byday.split(",").every((code) => /^(MO|TU|WE|TH|FR|SA|SU)$/.test(code.trim()))) return true
+  return false
 }
 
 const RRULE_DAY_TO_DAY: Record<string, DayOfWeek> = {
@@ -381,11 +450,7 @@ function exclusiveEndToInclusive(isoDate: string): string {
 
 export function parseICSToSchedule(icsContent: string): ImportResult {
   const result = emptyResult()
-  const content = unfoldICS(icsContent)
-  const blocks = content.split("BEGIN:VEVENT").slice(1)
-
-  blocks.forEach((raw, i) => {
-    const block = raw.split("END:VEVENT")[0] ?? raw
+  splitVEvents(icsContent).forEach((block, i) => {
 
     const summary = unescapeICS(getProp(block, "SUMMARY")?.value ?? "").trim() || "Imported Event"
     const location = unescapeICS(getProp(block, "LOCATION")?.value ?? "").trim()
@@ -436,11 +501,15 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
     }
 
     // RRULE present → recurring class/study block.
+    if (unsupportedRecurrence(rrule)) {
+      result.errors.push(`Event ${i + 1} ("${summary}"): it repeats as "${rrule}", which is not a weekly class on fixed days, so it was not imported. Add it by hand or as important dates.`)
+      return
+    }
     const days: DayOfWeek[] = []
     const byday = rrule.match(/BYDAY=([^;]+)/i)?.[1]
     if (byday) {
       for (const code of byday.split(",")) {
-        const day = RRULE_DAY_TO_DAY[code.trim().toUpperCase().replace(/^[+-]?\d/, "")]
+        const day = RRULE_DAY_TO_DAY[code.trim().toUpperCase()]
         if (day) days.push(day)
       }
     }
