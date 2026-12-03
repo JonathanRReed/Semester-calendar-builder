@@ -1,16 +1,27 @@
 import assert from "node:assert/strict"
 import { afterEach, test } from "node:test"
-import { setSystemTime } from "bun:test"
 import { generateICSFile, generateTextSummary, summarizeIcsExport } from "@/lib/export-utils"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import type { CourseEvent, ImportantDate, ScheduleEvent, StudyBlock } from "@/types/schedule"
 
 const ZONES = ["Pacific/Kiritimati", "America/Los_Angeles", "Europe/London", "Asia/Kolkata"]
 const originalTZ = process.env.TZ
+const NativeDate = Date
 afterEach(() => {
   process.env.TZ = originalTZ
-  setSystemTime()
+  globalThis.Date = NativeDate
 })
+/** Freeze "now" for code that calls new Date() with no arguments. */
+function setNow(instant: Date) {
+  const ms = instant.getTime()
+  globalThis.Date = class extends NativeDate {
+    constructor(...args: ConstructorParameters<typeof Date> | []) {
+      if (args.length === 0) super(ms)
+      else super(...(args as ConstructorParameters<typeof Date>))
+    }
+    static override now() { return ms }
+  } as DateConstructor
+}
 
 const semester = { startDate: "2026-01-13", endDate: "2026-01-26" }
 const course = (overrides: Partial<CourseEvent> = {}): CourseEvent => ({
@@ -76,7 +87,7 @@ test("a break on a class day excludes that class when no semester dates are set"
   for (const zone of ZONES) {
     process.env.TZ = zone
     // Noon local time on Sunday, March 8, 2026 in this zone.
-    setSystemTime(new Date(2026, 2, 8, 12, 0, 0))
+    setNow(new NativeDate(2026, 2, 8, 12, 0, 0))
     const sunday = [course({ day: "Sun", recurrenceGroupId: "sun" })]
     const ics = generateICSFile(sunday, [{ id: "closed", type: "break", title: "Closed", date: "2026-03-08" }], null)
     const lines = events(ics)[0]!
