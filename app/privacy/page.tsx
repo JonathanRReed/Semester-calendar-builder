@@ -50,8 +50,9 @@ export default function PrivacyPage() {
           </p>
           <p>
             Cloudflare, the host, also runs a bot check on every page. It sends signals about your browser back to
-            Cloudflare and sets one cookie, <code>cf_clearance</code>, which lasts about a year and is shared across the
-            jonathanrreed.com sites. Nothing you type into the planner is sent.
+            Cloudflare and sets two cookies: <code>cf_clearance</code>, which lasts about a year and is shared across the
+            jonathanrreed.com sites, and <code>__cf_ob</code>, which goes away when you close the browser. Nothing you
+            type into the planner is sent.
           </p>
           <p>
             The app does not need a login to work. It does not process payments, sell student schedule data, or provide a

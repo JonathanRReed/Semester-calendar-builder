@@ -23,6 +23,8 @@ interface EditEventDialogProps {
   onDelete: (eventId: string) => void
   onDeleteAll?: (recurrenceGroupId: string) => void
   allEvents?: ScheduleEvent[]
+  /** Where focus goes when the dialog closes: the card that opened it, by default. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 type EditMode = "single" | "all" | null
@@ -35,7 +37,8 @@ export function EditEventDialog({
   onSaveAll,
   onDelete,
   onDeleteAll,
-  allEvents = []
+  allEvents = [],
+  onCloseAutoFocus,
 }: EditEventDialogProps) {
   const [formData, setFormData] = useState<Partial<ScheduleEvent>>({})
   const [editMode, setEditMode] = useState<EditMode>(null)
@@ -184,7 +187,7 @@ export function EditEventDialog({
   if (showModeDialog) {
     return (
       <Dialog open={true} onOpenChange={() => { setShowModeDialog(false); setPendingAction(null) }}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Repeat className="w-5 h-5" />
@@ -239,7 +242,7 @@ export function EditEventDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             Edit {isStudyBlock ? "Study Block" : "Course"}

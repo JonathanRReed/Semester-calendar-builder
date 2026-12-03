@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { toast } from "sonner"
+import { confirmToast } from "./confirm-toast"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -63,6 +64,8 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [BulkInputDialog, setBulkInputDialog] = React.useState<BulkDialogComponent | null>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
+  // Set when a menu item opens a confirmation, so the closing menu leaves focus in the toast.
+  const confirmPendingRef = React.useRef(false)
   const importInputRef = React.useRef<HTMLInputElement>(null)
 
   const handleFileImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,45 +151,27 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
   }
 
   const handleResetToExample = React.useCallback(() => {
-    toast.warning("This will replace all current data with the example semester.", {
-      action: {
-        label: "Continue",
-        onClick: () => {
-          onDataUpdate({
-            courses: SEED_COURSES,
-            studyBlocks: SEED_STUDY_BLOCKS,
-            importantDates: IMPORTANT_DATES,
-            mode: "replace",
-          })
-          toast.success("Data reset to example semester")
-        },
-      },
-      cancel: {
-        label: "Cancel",
-        onClick: () => {},
-      },
-    })
+    confirmToast("This will replace all current data with the example semester.", "Continue", () => {
+      onDataUpdate({
+        courses: SEED_COURSES,
+        studyBlocks: SEED_STUDY_BLOCKS,
+        importantDates: IMPORTANT_DATES,
+        mode: "replace",
+      })
+      toast.success("Data reset to example semester")
+    }, triggerRef.current)
   }, [onDataUpdate])
 
   const handleClearAll = React.useCallback(() => {
-    toast.warning("This will clear all schedule data. This action cannot be undone.", {
-      action: {
-        label: "Clear All",
-        onClick: () => {
-          onDataUpdate({
-            courses: [],
-            studyBlocks: [],
-            importantDates: [],
-            mode: "replace",
-          })
-          toast.success("All schedule data cleared")
-        },
-      },
-      cancel: {
-        label: "Cancel",
-        onClick: () => {},
-      },
-    })
+    confirmToast("This will clear all schedule data. This action cannot be undone.", "Clear All", () => {
+      onDataUpdate({
+        courses: [],
+        studyBlocks: [],
+        importantDates: [],
+        mode: "replace",
+      })
+      toast.success("All schedule data cleared")
+    }, triggerRef.current)
   }, [onDataUpdate])
 
   // Load the Add Semester Info dialog, then open it. A failed download changes nothing.
@@ -247,7 +232,15 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
             Manage Data
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent
+          align="end"
+          className="w-56"
+          onCloseAutoFocus={(event) => {
+            if (!confirmPendingRef.current) return
+            confirmPendingRef.current = false
+            event.preventDefault()
+          }}
+        >
           <DropdownMenuItem onClick={openBulkInput}>
             <Plus className="w-4 h-4 mr-2" />
             Add Semester Info
@@ -264,6 +257,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
           <DropdownMenuItem
             onClick={() => {
+              confirmPendingRef.current = true
               setMenuOpen(false)
               handleResetToExample()
             }}
@@ -274,6 +268,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
           <DropdownMenuItem
             onClick={() => {
+              confirmPendingRef.current = true
               setMenuOpen(false)
               handleClearAll()
             }}

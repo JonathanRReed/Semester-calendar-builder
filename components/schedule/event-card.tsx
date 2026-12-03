@@ -27,6 +27,12 @@ interface EventCardProps {
   narrow?: boolean
 }
 
+/** "12p" or "9:30a": a start time that fits a card sharing its slot. */
+function compactTime(hour: number, minute: number): string {
+  const h12 = hour % 12 === 0 ? 12 : hour % 12
+  return `${h12}${minute ? `:${String(minute).padStart(2, "0")}` : ""}${hour < 12 ? "a" : "p"}`
+}
+
 function typeLabel(event: ScheduleEvent): string {
   return event.type === "study"
     ? "study block"
@@ -117,8 +123,11 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
 
   const showTime = density === "full" || density === "time"
   const showDetails = density === "full" && !narrow
-  const padding = density === "title" ? "px-2 py-0" : narrow ? "px-1 py-1" : density === "full" ? "p-2.5" : "px-2.5 py-1.5"
-  const titleWrap = narrow && density !== "title" ? "line-clamp-2 break-words" : "truncate"
+  // A card sharing its slot is about 48px wide: its text starts just past the accent bar,
+  // and a title wraps only between words so "MATH 151" never splits as "MAT / H".
+  const padding = density === "title" ? (narrow ? "pl-0 pr-0.5 py-0" : "px-2 py-0") : narrow ? "pl-0 pr-0.5 py-1" : density === "full" ? "p-2.5" : "px-2.5 py-1.5"
+  const inset = narrow ? "pl-1.5" : "pl-2"
+  const titleWrap = narrow && density !== "title" ? "line-clamp-2 [overflow-wrap:normal] [word-break:normal]" : "truncate"
 
   return (
     <Tooltip event={event}>
@@ -135,7 +144,7 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
         />
 
         {/* Header with title and indicators */}
-        <div className={`flex items-start gap-1.5 pl-2 ${density === "full" ? "mb-1.5" : density === "time" ? "mb-0.5" : "h-full items-center"}`}>
+        <div className={`flex items-start gap-1.5 ${inset} ${density === "full" ? "mb-1.5" : density === "time" ? "mb-0.5" : "h-full items-center"}`}>
           <div className={`font-semibold ${titleWrap} w-0 flex-1 text-foreground ${density === "title" || narrow ? "leading-none text-[11px]" : "leading-tight"}`} title={event.title}>
             {event.title}
           </div>
@@ -160,10 +169,10 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
 
         {/* Time */}
         {showTime && (
-          <div className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground pl-2">
+          <div className={`flex items-center gap-1 text-[11px] font-medium text-muted-foreground ${inset}`}>
             {!narrow && <Clock className="w-3 h-3 flex-shrink-0" aria-hidden />}
             {/* w-0 + flex-1: the time truncates instead of setting the card's minimum width */}
-            <span className="w-0 flex-1 truncate">{narrow ? formatTime(startTime.hour, startTime.minute) : timeText}</span>
+            <span className="w-0 flex-1 truncate">{narrow ? compactTime(startTime.hour, startTime.minute) : timeText}</span>
           </div>
         )}
 

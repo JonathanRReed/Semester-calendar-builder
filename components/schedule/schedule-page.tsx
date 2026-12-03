@@ -34,6 +34,7 @@ import { SearchFilter } from "@/components/schedule/search-filter"
 import { SemesterView } from "@/components/schedule/semester-view"
 import { StatsDashboard } from "@/components/schedule/stats-dashboard"
 import { toast } from "sonner"
+import { confirmToast } from "./confirm-toast"
 
 const EditEventDialog = lazy(() => import("@/components/schedule/edit-event-dialog").then(mod => ({ default: mod.EditEventDialog })))
 const AddEventDialog = lazy(() => import("@/components/schedule/add-event-dialog").then(mod => ({ default: mod.AddEventDialog })))
@@ -125,6 +126,19 @@ export default function SchedulePage() {
       event.preventDefault()
       opener.focus()
     }
+  }
+
+  // The Edit dialog gives focus back to the card that opened it. The ref is kept until the next
+  // edit, because a recurring event closes the form and then a second "this one or all" dialog.
+  // When the card is gone (the event was deleted), focus goes to Add Event instead of the page body.
+  const editOpenerRef = useRef<HTMLElement | null>(null)
+  const addEventButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreEditFocus = (event: Event) => {
+    const opener = editOpenerRef.current
+    const target = opener?.isConnected && opener !== document.body ? opener : addEventButtonRef.current
+    if (!target?.isConnected) return
+    event.preventDefault()
+    target.focus()
   }
 
   // Refs for quick actions
@@ -258,6 +272,7 @@ export default function SchedulePage() {
   }
 
   const handleEventClick = (event: ScheduleEvent) => {
+    editOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setEditingEvent(event)
     setIsEditDialogOpen(true)
   }
@@ -477,10 +492,7 @@ export default function SchedulePage() {
       void startNewSchedule()
       return
     }
-    toast.warning("Start a new schedule? This clears the current one. A backup file downloads first.", {
-      action: { label: "Start New", onClick: () => void startNewSchedule() },
-      cancel: { label: "Cancel", onClick: () => {} },
-    })
+    confirmToast("Start a new schedule? This clears the current one. A backup file downloads first.", "Start New", () => void startNewSchedule())
   }
 
   const allEvents = useMemo(() => [...courses, ...studyBlocks], [courses, studyBlocks])
@@ -649,6 +661,7 @@ export default function SchedulePage() {
                     <span className="xs:hidden">New</span>
                   </Button>
                   <Button
+                    ref={addEventButtonRef}
                     onClick={() => openAddDialog()}
                     size="sm"
                     className="w-full sm:w-auto"
@@ -889,6 +902,7 @@ export default function SchedulePage() {
           onDelete={handleDeleteEvent}
           onDeleteAll={handleDeleteAllEvents}
           allEvents={allEvents}
+          onCloseAutoFocus={restoreEditFocus}
         />
       </Suspense>
 
