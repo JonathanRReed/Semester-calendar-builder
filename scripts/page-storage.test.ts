@@ -70,10 +70,20 @@ test("a schedule with no important dates keeps zero dates and is not written bac
   assert.equal(storage.getItem("schedule-data"), before)
 })
 
-test("only the old automatic example in legacy storage is cleared on startup", () => {
+test("a schedule in the old storage format is kept on startup, even when it is the example", () => {
+  // An edited copy of the example keeps every example id. It is still the visitor's schedule.
+  const edited = SEED_COURSES.map((item, index) => (index === 0 ? { ...item, title: "My renamed class" } : item))
+  storage.setItem("schedule-courses", JSON.stringify(edited))
+  storage.setItem("schedule-study-blocks", JSON.stringify(SEED_STUDY_BLOCKS))
+  const loaded = loadInitialSchedule()
+  assert.equal(loaded.courses.length, SEED_COURSES.length)
+  assert.equal(loaded.courses[0].title, "My renamed class")
+  assert.equal(loaded.studyBlocks.length, SEED_STUDY_BLOCKS.length)
+
+  storage.clear()
   storage.setItem("schedule-courses", JSON.stringify(SEED_COURSES))
   storage.setItem("schedule-study-blocks", JSON.stringify(SEED_STUDY_BLOCKS))
-  assert.equal(loadInitialSchedule().courses.length, 0)
+  assert.equal(loadInitialSchedule().courses.length, SEED_COURSES.length)
 
   storage.clear()
   storage.setItem("schedule-courses", JSON.stringify([course]))
