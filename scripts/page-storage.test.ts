@@ -77,7 +77,7 @@ test("a schedule in the old storage format is kept on startup, even when it is t
   storage.setItem("schedule-study-blocks", JSON.stringify(SEED_STUDY_BLOCKS))
   const loaded = loadInitialSchedule()
   assert.equal(loaded.courses.length, SEED_COURSES.length)
-  assert.equal(loaded.courses[0].title, "My renamed class")
+  assert.equal(loaded.courses[0]?.title, "My renamed class")
   assert.equal(loaded.studyBlocks.length, SEED_STUDY_BLOCKS.length)
 
   storage.clear()
