@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { ScheduleEvent, CourseEvent, StudyBlock } from "@/types/schedule"
 import { DAYS } from "@/lib/constants"
 import { isRecurringEvent, getRecurrenceGroupEvents } from "@/lib/schedule-utils"
+import { timeRangeProblem } from "@/lib/time-range-check"
+import { FieldError } from "./field-error"
 
 interface EditEventDialogProps {
   event: ScheduleEvent | null
@@ -56,8 +58,12 @@ export function EditEventDialog({
     }
   }, [event])
 
+  // Checked once the form holds the event (it is empty for a moment on open).
+  const timeProblem = formData.startCT === undefined ? null : timeRangeProblem(formData.startCT, formData.endCT)
+
   const handleSave = () => {
     if (!event || !formData.title || !formData.day || !formData.startCT || !formData.endCT) return
+    if (timeProblem) return
 
     // If recurring and we haven't chosen a mode yet, show the mode dialog
     if (isRecurring && editMode === null && siblingCount > 1) {
@@ -124,7 +130,7 @@ export function EditEventDialog({
     if (pendingAction === "save") {
       // Re-trigger save with mode set
       setTimeout(() => {
-        if (event && formData.title && formData.day && formData.startCT && formData.endCT) {
+        if (event && formData.title && formData.day && formData.startCT && formData.endCT && !timeRangeProblem(formData.startCT, formData.endCT)) {
           if (mode === "all" && recurrenceGroupId && onSaveAll) {
             const updatedEvents = siblingEvents.map(siblingEvent => ({
               ...siblingEvent,
@@ -311,9 +317,12 @@ export function EditEventDialog({
                 type="time"
                 value={formData.endCT || ""}
                 onChange={(e) => setFormData({ ...formData, endCT: e.target.value })}
+                aria-invalid={!!timeProblem}
+                aria-describedby={timeProblem ? "edit-time-error" : undefined}
               />
             </div>
           </div>
+          <FieldError id="edit-time-error" message={timeProblem} />
 
           {!isStudyBlock && (
             <>
@@ -395,7 +404,7 @@ export function EditEventDialog({
             <Button variant="outline" onClick={handleClose}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>Save</Button>
+            <Button onClick={handleSave} disabled={!!timeProblem}>Save</Button>
           </div>
         </DialogFooter>
       </DialogContent>

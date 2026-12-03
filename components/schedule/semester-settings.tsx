@@ -22,6 +22,8 @@ import {
 import type { SemesterDates } from "@/types/schedule"
 // Semester dates now live in the unified, versioned schedule store.
 import { loadSemesterDates, saveSemesterDates } from "@/lib/schedule-utils"
+import { dateRangeProblem } from "@/lib/time-range-check"
+import { FieldError } from "./field-error"
 export { loadSemesterDates, saveSemesterDates }
 
 // Calculate current week of semester
@@ -90,8 +92,10 @@ export function SemesterSettingsDialog({
         }
     }, [isOpen, currentDates])
 
+    const rangeProblem = dateRangeProblem(startDate, endDate)
+
     const handleSave = () => {
-        if (startDate && endDate) {
+        if (startDate && endDate && !rangeProblem) {
             const dates = { startDate, endDate }
             saveSemesterDates(dates)
             onSave(dates)
@@ -135,10 +139,13 @@ export function SemesterSettingsDialog({
                             value={endDate}
                             min={startDate || undefined}
                             onChange={(e) => setEndDate(e.target.value)}
+                            aria-invalid={!!rangeProblem}
+                            aria-describedby={rangeProblem ? "semester-date-error" : undefined}
                         />
                     </div>
+                    <FieldError id="semester-date-error" message={rangeProblem} />
 
-                    {totalWeeks !== null && (
+                    {totalWeeks !== null && !rangeProblem && (
                         <div className="p-3 bg-secondary/30 rounded-lg text-sm text-muted-foreground">
                             <Info className="w-4 h-4 inline mr-2" />
                             That's approximately {totalWeeks} weeks
@@ -150,7 +157,7 @@ export function SemesterSettingsDialog({
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button onClick={handleSave} disabled={!startDate || !endDate}>
+                    <Button onClick={handleSave} disabled={!startDate || !endDate || !!rangeProblem}>
                         Save Dates
                     </Button>
                 </DialogFooter>
