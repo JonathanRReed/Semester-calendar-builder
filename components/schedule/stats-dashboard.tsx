@@ -2,8 +2,8 @@
 
 import { useMemo } from "react"
 import { useCurrentTime } from "@/hooks/use-current-time"
-import { upcomingDeadlines } from "@/lib/local-days"
-import { totalCourseCredits, uniqueCourseCount } from "@/lib/course-identity"
+import { getUpcomingImportantDates } from "@/lib/calendar-utils"
+import { calculateTotalCredits, countUniqueCourses, getEarliestFixedStart } from "@/lib/schedule-utils"
 import {
     Clock,
     BookOpen,
@@ -56,20 +56,6 @@ function getBusiestDay(events: ScheduleEvent[]): { day: string; count: number } 
     return busiest
 }
 
-const isAsync = (event: ScheduleEvent) => event.startCT === "00:00" && event.endCT === "00:00"
-
-// Get earliest start time of a class that meets at a set time (async courses have none)
-function getEarliestStart(events: ScheduleEvent[]): string | null {
-    let earliest: string | null = null
-    for (const event of events) {
-        if (isAsync(event)) continue
-        if (earliest === null || event.startCT < earliest) {
-            earliest = event.startCT
-        }
-    }
-    return earliest
-}
-
 // Format time for display
 function formatTime(time: string): string {
     const parts = time.split(":")
@@ -80,49 +66,50 @@ function formatTime(time: string): string {
     return `${hour}:${m.toString().padStart(2, "0")} ${period}`
 }
 
+/** The card's numbers. Courses and credits come from the same helpers as the header badge and the Text summary. */
+export function computeStats(events: ScheduleEvent[], importantDates: ImportantDate[], now: Date | null) {
+    const courses = events.filter(e => e.type !== "study") as CourseEvent[]
+    const studyBlocks = events.filter(e => e.type === "study")
+    const inPersonCourses = courses.filter(e => e.type === "inperson")
+    const onlineCourses = courses.filter(e => e.type === "online")
+
+    const uniqueCourses = countUniqueCourses(events)
+    const totalCredits = calculateTotalCredits(courses)
+
+    // Hours calculations (an exam on the grid is a one-off, not a weekly hour)
+    const weeklyCourses = courses.filter(e => e.type !== "exam")
+    const totalClassHours = calculateTotalHours(weeklyCourses)
+    const totalStudyHours = calculateTotalHours(studyBlocks)
+    const totalHours = totalClassHours + totalStudyHours
+
+    // Busiest day
+    const busiest = getBusiestDay(events)
+
+    // Earliest class: a weekly meeting with a set time
+    const earliest = getEarliestFixedStart(weeklyCourses)
+
+    // Upcoming deadlines and exams, in time order within a day
+    const upcomingDates = getUpcomingImportantDates(importantDates, now)
+
+    return {
+        totalEvents: events.length,
+        uniqueCourses,
+        totalCredits,
+        totalClassHours,
+        totalStudyHours,
+        totalHours,
+        inPersonCount: inPersonCourses.length,
+        onlineCount: onlineCourses.length,
+        studyCount: studyBlocks.length,
+        busiest,
+        earliest,
+        upcomingDates,
+    }
+}
+
 export function StatsDashboard({ events, importantDates, className }: StatsDashboardProps) {
     const now = useCurrentTime()
-    const stats = useMemo(() => {
-        const courses = events.filter(e => e.type !== "study") as CourseEvent[]
-        const studyBlocks = events.filter(e => e.type === "study")
-        const inPersonCourses = courses.filter(e => e.type === "inperson")
-        const onlineCourses = courses.filter(e => e.type === "online")
-
-        // Unique courses and credits: same course identity as the header badge.
-        const weeklyCourses = courses.filter(e => e.type !== "exam")
-        const uniqueCourses = uniqueCourseCount(courses)
-        const totalCredits = totalCourseCredits(weeklyCourses)
-
-        // Hours calculations (an exam on the grid is a one-off, not a weekly hour)
-        const totalClassHours = calculateTotalHours(weeklyCourses)
-        const totalStudyHours = calculateTotalHours(studyBlocks)
-        const totalHours = totalClassHours + totalStudyHours
-
-        // Busiest day
-        const busiest = getBusiestDay(events)
-
-        // Earliest class
-        const earliest = getEarliestStart(weeklyCourses)
-
-        // Upcoming deadlines and exams, in time order within a day
-        // TODO(merge): use the calendar-utils version once it orders by time.
-        const upcomingDates = upcomingDeadlines(importantDates, now)
-
-        return {
-            totalEvents: events.length,
-            uniqueCourses,
-            totalCredits,
-            totalClassHours,
-            totalStudyHours,
-            totalHours,
-            inPersonCount: inPersonCourses.length,
-            onlineCount: onlineCourses.length,
-            studyCount: studyBlocks.length,
-            busiest,
-            earliest,
-            upcomingDates,
-        }
-    }, [events, importantDates, now])
+    const stats = useMemo(() => computeStats(events, importantDates, now), [events, importantDates, now])
 
     // Calculate class ratio for progress bar
     const classRatio = stats.totalHours > 0

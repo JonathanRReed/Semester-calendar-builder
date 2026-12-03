@@ -3,27 +3,26 @@
 import { useMemo } from "react"
 import { GraduationCap, AlertTriangle } from "lucide-react"
 import type { CourseEvent } from "@/types/schedule"
-import { getCreditLoadStatus } from "@/lib/schedule-utils"
-import { creditsByCourse } from "@/lib/course-identity"
+import { calculateTotalCredits, countCoursesMissingCredits, getCreditLoadStatus } from "@/lib/schedule-utils"
 
 interface CreditsDisplayProps {
     courses: CourseEvent[]
     className?: string
 }
 
+/** The badge's numbers, from the same helpers as the stats card. */
+export function creditBadge(courses: CourseEvent[]) {
+    const totalCredits = calculateTotalCredits(courses)
+    return {
+        totalCredits,
+        loadStatus: getCreditLoadStatus(totalCredits),
+        hasCredits: totalCredits > 0,
+        missingCount: countCoursesMissingCredits(courses),
+    }
+}
+
 export function CreditsDisplay({ courses, className }: CreditsDisplayProps) {
-    const { totalCredits, loadStatus, hasCredits, missingCount } = useMemo(() => {
-        // Same course identity as the stats card, so both show the same total.
-        const perCourse = creditsByCourse(courses.filter(c => c.type !== "exam"))
-        let total = 0
-        let missing = 0
-        for (const credits of perCourse.values()) {
-            total += credits
-            if (credits === 0) missing++
-        }
-        const status = getCreditLoadStatus(total)
-        return { totalCredits: total, loadStatus: status, hasCredits: total > 0, missingCount: missing }
-    }, [courses])
+    const { totalCredits, loadStatus, hasCredits, missingCount } = useMemo(() => creditBadge(courses), [courses])
 
     // Don't show if no courses have credits defined
     if (!hasCredits) {
