@@ -80,6 +80,11 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
     const onMove = (ev: PointerEvent) => {
       const d = dragRef.current
       if (!d || ev.pointerId !== pointerId) return
+      // The release was missed (outside the window, or while it lost focus): no drag without a held button.
+      if ((ev.buttons & 1) === 0) {
+        stop()
+        return
+      }
       const deltaY = ev.clientY - d.startY
       if (!d.moved && Math.abs(deltaY) <= 4) return
       if (!d.moved) {
@@ -106,6 +111,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", finish)
       window.removeEventListener("pointercancel", finish)
+      window.removeEventListener("blur", stop)
       stopTrackingRef.current = null
       dragRef.current = null
       setDrag(null)
@@ -113,6 +119,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", finish)
     window.addEventListener("pointercancel", finish)
+    window.addEventListener("blur", stop)
     stopTrackingRef.current = stop
   }
 

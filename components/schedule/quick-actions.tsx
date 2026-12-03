@@ -50,7 +50,7 @@ export function QuickActions({
               New Schedule
             </Button>
           )}
-          <Button onClick={onAddEvent} size="sm" className="w-full">
+          <Button onClick={onAddEvent} size="sm" className="w-full" data-add-event>
             <Plus className="w-3 h-3 mr-1" />
             Add Event
           </Button>

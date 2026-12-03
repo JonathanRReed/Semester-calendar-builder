@@ -130,13 +130,21 @@ export default function SchedulePage() {
 
   // The Edit dialog gives focus back to the card that opened it. The ref is kept until the next
   // edit, because a recurring event closes the form and then a second "this one or all" dialog.
-  // When the card is gone (the event was deleted), focus goes to Add Event instead of the page body.
+  // When the card is gone (the event was deleted), focus goes to an Add Event button the visitor
+  // can see, or to the grid. On a phone the header button is hidden while the menu is closed.
   const editOpenerRef = useRef<HTMLElement | null>(null)
   const addEventButtonRef = useRef<HTMLButtonElement>(null)
+  const scheduleGridRef = useRef<HTMLDivElement>(null)
   const restoreEditFocus = (event: Event) => {
-    const opener = editOpenerRef.current
-    const target = opener?.isConnected && opener !== document.body ? opener : addEventButtonRef.current
-    if (!target?.isConnected) return
+    const shown = (el: HTMLElement | null | undefined): el is HTMLElement =>
+      !!el?.isConnected && el !== document.body && el.getClientRects().length > 0
+    const target = [
+      editOpenerRef.current,
+      addEventButtonRef.current,
+      ...document.querySelectorAll<HTMLElement>("[data-add-event]"),
+      scheduleGridRef.current,
+    ].find(shown)
+    if (!target) return
     event.preventDefault()
     target.focus()
   }
@@ -147,6 +155,8 @@ export default function SchedulePage() {
 
   // Load data on mount. Saved arrays come back exactly as written (see loadInitialSchedule).
   const loadedRef = useRef<StoredSchedule | null>(null)
+  // The pending autosave, so a restore that has already written storage can cancel it.
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     const saved = loadInitialSchedule()
     loadedRef.current = saved
@@ -175,6 +185,7 @@ export default function SchedulePage() {
     loadedRef.current = null
     if (isLoaded) {
       const timeoutId = setTimeout(() => {
+        autosaveTimerRef.current = null
         // Pass semesterDates explicitly so React state is the source of truth (fixes
         // undo-after-reset, where the stored value would otherwise stay null).
         const result = saveScheduleData(courses, studyBlocks, importantDates, semesterDates)
@@ -184,7 +195,11 @@ export default function SchedulePage() {
           })
         }
       }, 500)
-      return () => clearTimeout(timeoutId)
+      autosaveTimerRef.current = timeoutId
+      return () => {
+        clearTimeout(timeoutId)
+        if (autosaveTimerRef.current === timeoutId) autosaveTimerRef.current = null
+      }
     }
   }, [courses, studyBlocks, importantDates, semesterDates, isLoaded])
 
@@ -431,6 +446,12 @@ export default function SchedulePage() {
   const handleRestoreBackup = useCallback((restored: StoredSchedule) => {
     const result = writeRestoredSchedule(restored)
     if (!result.ok) return false
+    // A save set before the restore would write the old schedule over it. Cancel it now,
+    // before React renders, because the restored state is never saved again.
+    if (autosaveTimerRef.current !== null) {
+      clearTimeout(autosaveTimerRef.current)
+      autosaveTimerRef.current = null
+    }
     captureUndo()
     // Storage already holds exactly this schedule, so the autosave has nothing to write.
     loadedRef.current = restored
@@ -754,7 +775,7 @@ export default function SchedulePage() {
               />
             </div>
 
-            <div id="schedule-grid" role="region" aria-label="Schedule view" className="relative scale-in bg-background">
+            <div id="schedule-grid" ref={scheduleGridRef} tabIndex={-1} role="region" aria-label="Schedule view" className="relative scale-in bg-background">
               {/* View toggle and section header */}
               {hasEvents && (
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
