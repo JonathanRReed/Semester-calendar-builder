@@ -124,6 +124,10 @@ function firstOccurrence(from: number, days: Set<DayOfWeek>): number {
 
 // --- grouping ----------------------------------------------------------------
 
+// Meetings that are not linked still export as one weekly series when they are the same
+// class at the same time and place. The calendar dates are the same either way, and it
+// keeps a class entered one day at a time, the example semester and schedules saved
+// before meetings were linked from exporting as one event per weekday.
 function groupKey(event: ScheduleEvent): string {
   const code = "courseCode" in event ? event.courseCode : ""
   const section = "courseCode" in event ? event.section : ""

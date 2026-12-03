@@ -135,3 +135,14 @@ test("the text summary counts courses once", () => {
   // CS 101, MATH 151, UNIV 1101, ENGL 1302, PSYC 2301, CHEM 1110, HIST 1301. The exam sitting is not a course.
   assert.match(example, /Total Courses: 7\n/)
 })
+
+test("the same class entered one day at a time exports as one weekly series with the same dates", () => {
+  // Decided in #13: unlinked meetings of one class at one time and place share a series.
+  const unlinked = [course({ id: "mon-only" }), course({ id: "wed-only", day: "Wed" })]
+  const exported = events(generateICSFile(unlinked, [], semester))
+  assert.deepEqual(exported.map(e => prop(e, "RRULE")), ["FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20260126T235959"])
+  assert.equal(summarizeIcsExport(unlinked, [], semester).classGroups, 1)
+  // A different time or place is a different series.
+  const apart = [course({ id: "mon-only" }), course({ id: "wed-only", day: "Wed", location: "Lab" })]
+  assert.equal(events(generateICSFile(apart, [], semester)).length, 2)
+})
