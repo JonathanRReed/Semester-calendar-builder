@@ -1,5 +1,6 @@
-import type { ScheduleEvent, CourseEvent, StudyBlock, ImportantDate, SemesterDates, DayOfWeek, ScheduleBackup } from "@/types/schedule"
-import { parseTime, SCHEDULE_VERSION, countUniqueCourses } from "./schedule-utils"
+import type { ScheduleEvent, ImportantDate, SemesterDates, DayOfWeek } from "@/types/schedule"
+import { parseTime, countUniqueCourses } from "./schedule-utils"
+import { generateJSONBackup } from "./backup-file"
 import { toast } from "sonner"
 import { canvasToPngBlob, PNG_RENDER_OPTIONS, pngCaptureWidth } from "./png-export"
 
@@ -394,21 +395,7 @@ export function summarizeIcsExport(
 // ==========================================
 // JSON backup (full, lossless — pairs with parseJSONBackup in import-utils)
 // ==========================================
-export function generateJSONBackup(
-  events: ScheduleEvent[],
-  importantDates: ImportantDate[] = [],
-  semester: SemesterDates | null = null,
-): string {
-  const backup: ScheduleBackup = {
-    version: SCHEDULE_VERSION,
-    courses: events.filter((e) => e.type !== "study") as CourseEvent[],
-    studyBlocks: events.filter((e) => e.type === "study") as StudyBlock[],
-    importantDates,
-    semesterDates: semester,
-    exportedAt: new Date().toISOString(),
-  }
-  return JSON.stringify(backup, null, 2)
-}
+export { generateJSONBackup }
 
 export function downloadJSONBackup(
   events: ScheduleEvent[],

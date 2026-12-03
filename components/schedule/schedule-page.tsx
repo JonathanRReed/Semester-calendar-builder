@@ -15,6 +15,8 @@ import {
 } from "@/lib/schedule-utils"
 import { loadInitialSchedule, uniqueById, writeRestoredSchedule } from "@/lib/schedule-startup"
 import type { StoredSchedule } from "@/lib/schedule-utils"
+// Loaded with the page, so New Schedule downloads its backup without waiting for the export code.
+import { generateJSONBackup } from "@/lib/backup-file"
 import { WeekGrid } from "@/components/schedule/week-grid"
 import { ExportMenu } from "@/components/schedule/export-menu"
 import { OverviewSection } from "@/components/schedule/overview-section"
@@ -466,15 +468,7 @@ export default function SchedulePage() {
     return true
   }, [captureUndo])
 
-  const startNewSchedule = async () => {
-    // The export code loads on first use; it is fetched before anything is cleared.
-    let generateJSONBackup: typeof import("@/lib/export-utils").generateJSONBackup
-    try {
-      ;({ generateJSONBackup } = await import("@/lib/export-utils"))
-    } catch {
-      toast.error("Couldn't load the backup download, so nothing was cleared. Check your connection and try again.")
-      return
-    }
+  const startNewSchedule = () => {
     // Back up the schedule as it is now, when the visitor confirms, not as it was when the toast opened.
     const current = stateRef.current
     const hadData =
@@ -514,10 +508,10 @@ export default function SchedulePage() {
   const handleStartNewSchedule = () => {
     const hasData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0 || semesterDates !== null
     if (!hasData) {
-      void startNewSchedule()
+      startNewSchedule()
       return
     }
-    confirmToast("Start a new schedule? This clears the current one. A backup file downloads first.", "Start New", () => void startNewSchedule())
+    confirmToast("Start a new schedule? This clears the current one. A backup file downloads first.", "Start New", () => startNewSchedule())
   }
 
   const allEvents = useMemo(() => [...courses, ...studyBlocks], [courses, studyBlocks])
