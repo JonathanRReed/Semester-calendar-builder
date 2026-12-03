@@ -19,7 +19,11 @@ const dates: ImportantDate[] = [
   { id: "d1", title: "Break", type: "break", date: "2027-02-11", endDate: "2027-02-14", location: "Room 1", description: "second floor" },
   { id: "d2", title: "Exam", type: "exam", date: "2027-02-11", startTime: "12:00", endTime: "13:00" },
 ]
-const withoutIds = <T extends { id: string }>(items: T[]) => items.map(({ id: _id, ...rest }) => rest)
+const withoutIds = <T extends { id: string }>(items: T[]) => items.map((item) => {
+  const rest: Partial<T> = { ...item }
+  delete rest.id
+  return rest
+})
 
 test("every event field except the id survives a CSV round trip", () => {
   const result = parseCSVToSchedule(generateCSV([...courses, ...blocks], dates))

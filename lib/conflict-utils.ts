@@ -15,24 +15,6 @@ function timeRangesOverlap(
 }
 
 /**
- * Calculate the overlap between two time ranges
- */
-function getOverlap(
-    start1: number,
-    end1: number,
-    start2: number,
-    end2: number
-): { start: number; end: number } | null {
-    if (!timeRangesOverlap(start1, end1, start2, end2)) {
-        return null
-    }
-    return {
-        start: Math.max(start1, start2),
-        end: Math.min(end1, end2),
-    }
-}
-
-/**
  * Convert minutes back to time string (HH:MM)
  */
 function minutesToTime(minutes: number): string {
