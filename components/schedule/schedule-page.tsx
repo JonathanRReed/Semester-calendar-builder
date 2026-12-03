@@ -508,7 +508,7 @@ export default function SchedulePage() {
                 <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-foreground">Semester Calendar Builder</h1>
                   <CreditsDisplay courses={courses} />
-                  <SemesterWeekIndicator onOpenSettings={() => setIsSemesterSettingsOpen(true)} />
+                  <SemesterWeekIndicator dates={semesterDates} onOpenSettings={() => setIsSemesterSettingsOpen(true)} />
                   <QuickHelp />
                 </div>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">

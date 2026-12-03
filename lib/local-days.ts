@@ -67,3 +67,8 @@ export function upcomingDeadlines(dates: ImportantDate[], now: Date | null): Imp
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? "").localeCompare(b.startTime ?? ""))
     .slice(0, 3)
 }
+
+/** Number of Monday-to-Sunday weeks the term touches. */
+export function semesterWeekTotal(startIso: string, endIso: string): number | null {
+  return semesterWeekInfo(startIso, endIso, new Date(0))?.total ?? null
+}

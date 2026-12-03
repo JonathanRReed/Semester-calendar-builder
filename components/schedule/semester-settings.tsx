@@ -23,40 +23,10 @@ import type { SemesterDates } from "@/types/schedule"
 // Semester dates now live in the unified, versioned schedule store.
 import { loadSemesterDates, saveSemesterDates } from "@/lib/schedule-utils"
 import { dateRangeProblem } from "@/lib/time-range-check"
+import { semesterWeekInfo, semesterWeekTotal } from "@/lib/local-days"
+import { useCurrentTime } from "@/hooks/use-current-time"
 import { FieldError } from "./field-error"
 export { loadSemesterDates, saveSemesterDates }
-
-// Calculate current week of semester
-export function getCurrentSemesterWeek(dates: SemesterDates | null): number | null {
-    if (!dates?.startDate) return null
-
-    const start = new Date(dates.startDate)
-    const now = new Date()
-    const end = dates.endDate ? new Date(dates.endDate) : null
-
-    // If before semester or after semester
-    if (now < start || (end && now > end)) return null
-
-    const diffTime = now.getTime() - start.getTime()
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-    const weekNumber = Math.floor(diffDays / 7) + 1
-
-    return weekNumber
-}
-
-// Calculate total weeks in semester
-export function getTotalSemesterWeeks(dates: SemesterDates | null): number | null {
-    if (!dates?.startDate || !dates?.endDate) return null
-
-    const start = new Date(dates.startDate)
-    const end = new Date(dates.endDate)
-
-    const diffTime = end.getTime() - start.getTime()
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-    const totalWeeks = Math.ceil(diffDays / 7)
-
-    return totalWeeks
-}
 
 // Format date for display
 function formatDate(dateStr: string): string {
@@ -103,8 +73,10 @@ export function SemesterSettingsDialog({
         }
     }
 
-    const totalWeeks = startDate && endDate
-        ? getTotalSemesterWeeks({ startDate, endDate })
+    // Monday-to-Sunday weeks, as in Semester View.
+    // TODO(merge): use semesterWeekInfo from lib/calendar-utils.ts.
+    const totalWeeks = startDate && endDate && !rangeProblem
+        ? semesterWeekTotal(startDate, endDate)
         : null
 
     return (
@@ -148,7 +120,7 @@ export function SemesterSettingsDialog({
                     {totalWeeks !== null && !rangeProblem && (
                         <div className="p-3 bg-secondary/30 rounded-lg text-sm text-muted-foreground">
                             <Info className="w-4 h-4 inline mr-2" />
-                            That's approximately {totalWeeks} weeks
+                            That spans {totalWeeks} {totalWeeks === 1 ? "week" : "weeks"}, Monday to Sunday
                         </div>
                     )}
                 </div>
@@ -167,22 +139,18 @@ export function SemesterSettingsDialog({
 }
 
 interface SemesterWeekIndicatorProps {
+    /** The page's semester dates, so the pill changes as soon as they are saved, restored or cleared. */
+    dates: SemesterDates | null
     onOpenSettings: () => void
 }
 
-export function SemesterWeekIndicator({ onOpenSettings }: SemesterWeekIndicatorProps) {
-    const [dates, setDates] = useState<SemesterDates | null>(null)
-    const [currentWeek, setCurrentWeek] = useState<number | null>(null)
-    const [totalWeeks, setTotalWeeks] = useState<number | null>(null)
-
-    useEffect(() => {
-        const loadedDates = loadSemesterDates()
-        setDates(loadedDates)
-        if (loadedDates) {
-            setCurrentWeek(getCurrentSemesterWeek(loadedDates))
-            setTotalWeeks(getTotalSemesterWeeks(loadedDates))
-        }
-    }, [])
+export function SemesterWeekIndicator({ dates, onOpenSettings }: SemesterWeekIndicatorProps) {
+    // The clock ticks each minute, so the week changes at local midnight.
+    // TODO(merge): use semesterWeekInfo from lib/calendar-utils.ts.
+    const now = useCurrentTime()
+    const info = dates?.startDate && dates?.endDate && now ? semesterWeekInfo(dates.startDate, dates.endDate, now) : null
+    const currentWeek = info?.week ?? null
+    const totalWeeks = info?.total ?? null
 
     // If no dates set, show setup button
     if (!dates?.startDate) {
