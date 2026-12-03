@@ -284,3 +284,19 @@ test("courses past the review limit keep their own pasted text, with every meeti
   assert.equal(splitSmartBatch(text, rows, 5).leftOverText.startsWith("BIO 200"), true)
   assert.deepEqual(splitSmartBatch(text, rows, 200), { taken: rows, leftOverCount: 0, leftOverText: "" })
 })
+
+test("days written after the instructor are still read as days", () => {
+  const read = (text: string) => [...parseSmartText(text)].map((row) => [row.days.join(""), row.instructor, row.startCT])
+  assert.deepEqual(read("CS 101 Computing Dr. Smith MWF 09:00-10:00"), [["MonWedFri", "Dr. Smith", "09:00"]])
+  assert.deepEqual(read("CS 101 Computing Prof. Lee TR 1:00-2:15 PM Hall 201"), [["TueThu", "Prof. Lee", "13:00"]])
+  // A two word name is kept whole when the line has its own days.
+  assert.deepEqual(read("CS 101 Computing Dr. Jane Sun MWF 09:00-10:00"), [["MonWedFri", "Dr. Jane Sun", "09:00"]])
+  assert.deepEqual(read("CS 101 Computing MWF 09:00-10:00 Dr. Smith"), [["MonWedFri", "Dr. Smith", "09:00"]])
+})
+
+test("a second meeting with its own room is in person, even when the first is online", () => {
+  const rows = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00\nLocation: Hall 201")]
+  assert.deepEqual(rows.map((row) => [row.days.join(""), row.type, row.location]), [["MonWed", "online", "Online"], ["Fri", "inperson", "Hall 201"]])
+  const both = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00")]
+  assert.deepEqual(both.map((row) => row.type), ["online", "online"])
+})

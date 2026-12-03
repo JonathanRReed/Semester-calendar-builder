@@ -382,8 +382,12 @@ function readMeeting(text: string, withCode: boolean): MeetingRead {
   const time = pickTimeRange(residual)
   if (time.span) residual = residual.replace(time.span, " ")
 
-  const instructor = residual.match(INSTRUCTOR_RE)?.[0] ?? ""
+  let instructor = residual.match(INSTRUCTOR_RE)?.[0] ?? ""
   if (instructor) residual = residual.replace(instructor, " ")
+  // "Dr. Smith MWF": the name pattern takes two words, so the days can end up inside it.
+  // They are given back below, only when the line has no other days.
+  const nameWords = instructor.split(/\s+/)
+  const daysInName = nameWords.length === 3 && isSmartDayToken(nameWords[2] ?? "") ? (nameWords[2] ?? "") : ""
 
   // "Mon - Fri" is one range, as in Bulk.
   residual = residual.replace(/([A-Za-z.]+)\s+[-–]\s+([A-Za-z.]+)/g, (whole, from: string, to: string) =>
@@ -402,6 +406,10 @@ function readMeeting(text: string, withCode: boolean): MeetingRead {
       return token
     })
     .join("")
+  if (dayTokens.length === 0 && daysInName) {
+    dayTokens.push(daysInName.replace(/\./g, ""))
+    instructor = nameWords.slice(0, 2).join(" ")
+  }
   return { codeMatch, time, instructor, days: parseDayList(dayTokens.join(" ")), residual }
 }
 
@@ -510,7 +518,7 @@ export function parseSmartText(text: string): SmartParseResult {
       continue
     }
 
-    const type: DetectedCourse["type"] = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`) ? "online" : inherited?.type ?? "inperson"
+    const type: DetectedCourse["type"] = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`) ? "online" : entry.place ? "inperson" : inherited?.type ?? "inperson"
     residual = residual
       .replace(/\bCRN\s*\d+\b/gi, " ")
       .replace(/\b[ap]\.?m\.?(?=\s|$)/gi, " ")
