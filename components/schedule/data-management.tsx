@@ -69,14 +69,14 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         toast.error("Couldn't load the importer. Check your connection and try again.")
         return
       }
-      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile }] = importers
+      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile, listReasons }] = importers
 
       // JSON backup → full restore (replace everything, incl. semester dates).
       // Checked first: a file that isn't a usable backup changes nothing.
       if (name.endsWith(".json")) {
         const check = checkBackupFile(content)
         if (!check.ok) {
-          toast.error(check.reason)
+          toast.error(check.reason, check.details.length > 0 ? { description: listReasons(check.details) } : undefined)
           return
         }
         if (!onRestoreBackup(check.schedule)) {
@@ -87,9 +87,9 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         }
         const restoredText = `Restored ${check.restored} item${check.restored === 1 ? "" : "s"} from ${file.name}`
         const undo = onUndo ? { action: { label: "Undo", onClick: onUndo } } : {}
-        if (check.skipped > 0 || check.reasons.length > 0) {
-          toast.warning(check.skipped > 0 ? `${restoredText}. Skipped ${check.skipped}.` : restoredText, {
-            description: `Skipped because ${check.reasons.join(", ")}.`,
+        if (check.skipped > 0) {
+          toast.warning(`${restoredText}. Skipped ${check.skipped}.`, {
+            description: listReasons(check.reasons),
             ...undo,
           })
         } else {

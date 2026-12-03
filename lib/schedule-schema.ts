@@ -269,7 +269,7 @@ function describe(collection: DroppedBackupItem["collection"], index: number, ra
   const name = collection === "semesterDates"
     ? COLLECTION_LABEL.semesterDates
     : `${COLLECTION_LABEL[collection]} ${index + 1}${title ? ` ("${title.length > 40 ? `${title.slice(0, 40)}…` : title}")` : ""}`
-  return { collection, index, id, title, reasons, message: `${name}: ${reasons.join(" ")}` }
+  return { collection, index, id, title, reasons, message: `${name}: ${reasons.map((r, i) => (i === 0 ? r : r.charAt(0).toUpperCase() + r.slice(1))).join(" ")}` }
 }
 
 /**

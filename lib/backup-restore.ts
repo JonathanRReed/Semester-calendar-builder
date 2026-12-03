@@ -1,68 +1,37 @@
-import { parseJSONBackup } from "./import-utils"
-import { uniqueById } from "./schedule-startup"
+import { parseJSONBackupDetailed } from "./import-utils"
 import type { StoredSchedule } from "./schedule-utils"
 
 export type BackupCheck =
-  | { ok: false; reason: string }
+  | { ok: false; reason: string; details: string[] }
   | { ok: true; schedule: StoredSchedule; restored: number; skipped: number; reasons: string[] }
 
-const LIST_KEYS = ["courses", "studyBlocks", "importantDates"] as const
-
-const NOT_A_BACKUP = "That file isn't a schedule backup. Nothing was changed."
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const NOTHING_CHANGED = /nothing was (changed|restored)/i
 
 /**
  * Decide whether a .json file can replace the schedule, before anything changes.
- * Refuses files that aren't backups and backups with nothing usable in them, and
- * says how many items a usable backup restores and how many it had to skip.
+ * The parser refuses files that aren't usable backups. A usable backup lists each
+ * item it had to leave out with the parser's own sentence, one per item.
  */
 export function checkBackupFile(content: string): BackupCheck {
-  let raw: unknown
-  try {
-    raw = JSON.parse(content)
-  } catch {
-    return { ok: false, reason: "That file isn't readable JSON. It may be cut off. Nothing was changed." }
+  const checked = parseJSONBackupDetailed(content)
+  if (!checked.ok) {
+    const [first = "This file is not a schedule backup.", ...details] = checked.reasons
+    return { ok: false, reason: NOTHING_CHANGED.test(first) ? first : `${first} Nothing was changed.`, details }
   }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: NOT_A_BACKUP }
 
-  const doc = raw as Record<string, unknown>
-  const present = LIST_KEYS.filter((key) => key in doc)
-  if (present.length === 0) return { ok: false, reason: NOT_A_BACKUP }
-  if (present.some((key) => !Array.isArray(doc[key]))) return { ok: false, reason: NOT_A_BACKUP }
-
-  const backup = parseJSONBackup(content)
-  if (!backup) return { ok: false, reason: NOT_A_BACKUP }
-
-  const rawCount = present.reduce((sum, key) => sum + (doc[key] as unknown[]).length, 0)
-  const valid = backup.courses.length + backup.studyBlocks.length + backup.importantDates.length
   const schedule: StoredSchedule = {
-    courses: uniqueById(backup.courses),
-    studyBlocks: uniqueById(backup.studyBlocks),
-    importantDates: uniqueById(backup.importantDates),
-    semesterDates: backup.semesterDates ?? null,
+    courses: checked.courses,
+    studyBlocks: checked.studyBlocks,
+    importantDates: checked.importantDates,
+    semesterDates: checked.semesterDates,
   }
   const restored = schedule.courses.length + schedule.studyBlocks.length + schedule.importantDates.length
+  const reasons = checked.dropped.map((item) => item.message)
+  return { ok: true, schedule, restored, skipped: checked.dropped.length, reasons }
+}
 
-  if (rawCount > 0 && restored === 0) {
-    return { ok: false, reason: "None of the items in that backup could be read. Nothing was changed." }
-  }
-
-  const unreadable = rawCount - valid
-  const repeated = valid - restored
-  const reasons: string[] = []
-  if (unreadable > 0) {
-    reasons.push(
-      backup.errors.length > 0 && !/^\d+ invalid item/.test(backup.errors[0] ?? "")
-        ? backup.errors.slice(0, 3).join("; ")
-        : `${plural(unreadable, "item", "items")} couldn't be read`,
-    )
-  }
-  if (repeated > 0) reasons.push(`${plural(repeated, "item", "items")} reused an ID already in the file`)
-  const semesterRaw = doc.semesterDates
-  if (semesterRaw !== undefined && semesterRaw !== null && schedule.semesterDates === null) {
-    reasons.push("the semester dates couldn't be read")
-  }
-
-  return { ok: true, schedule, restored, skipped: unreadable + repeated, reasons }
+/** The first few reasons as written, then how many more were left out of the toast. */
+export function listReasons(reasons: string[], shown = 3): string {
+  const rest = reasons.length - shown
+  return `${reasons.slice(0, shown).join(" ")}${rest > 0 ? ` ${rest} more not listed here.` : ""}`
 }
