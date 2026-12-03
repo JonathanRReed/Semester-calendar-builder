@@ -16,8 +16,6 @@ interface ExportReviewDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   summary: IcsSummary | null
-  /** Recurring study-block series, counted separately from classes. */
-  studySeries?: number
   onConfirm: () => void
   onSetupSemester: () => void
 }
@@ -35,7 +33,6 @@ export function ExportReviewDialog({
   open,
   onOpenChange,
   summary,
-  studySeries = 0,
   onConfirm,
   onSetupSemester,
 }: ExportReviewDialogProps) {
@@ -46,7 +43,8 @@ export function ExportReviewDialog({
       ? `${formatDate(summary.semester.startDate)} – ${formatDate(summary.semester.endDate)}`
       : null
 
-  const classSeries = Math.max(0, summary.classGroups - studySeries)
+  const classSeries = summary.classGroups
+  const studySeries = summary.studyGroups
   const rows: { icon: React.ReactNode; label: string }[] = [
     {
       icon: <Calendar className="w-4 h-4 text-primary" />,

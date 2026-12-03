@@ -391,26 +391,6 @@ export function summarizeIcsExport(
   return buildIcs(events, importantDates, semester).summary
 }
 
-export function downloadICSFile(
-  events: ScheduleEvent[],
-  importantDates: ImportantDate[] = [],
-  semester: SemesterDates | null = null,
-) {
-  const icsContent = generateICSFile(events, importantDates, semester)
-  const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-
-  const link = document.createElement("a")
-  link.href = url
-  link.download = "semester-schedule.ics"
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-
-  toast.success("Calendar exported successfully!")
-}
-
 // ==========================================
 // JSON backup (full, lossless — pairs with parseJSONBackup in import-utils)
 // ==========================================
@@ -679,20 +659,4 @@ export function generateCSV(events: ScheduleEvent[], importantDates: ImportantDa
 
   // RFC 4180 records end in CRLF. The reader accepts LF too.
   return rows.join("\r\n")
-}
-
-export function downloadCSV(events: ScheduleEvent[], importantDates: ImportantDate[] = []) {
-  const csvContent = generateCSV(events, importantDates)
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-
-  const link = document.createElement("a")
-  link.href = url
-  link.download = "course-schedule.csv"
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-
-  toast.success("Schedule exported as CSV!")
 }
