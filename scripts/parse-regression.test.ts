@@ -300,3 +300,8 @@ test("a second meeting with its own room is in person, even when the first is on
   const both = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00")]
   assert.deepEqual(both.map((row) => row.type), ["online", "online"])
 })
+
+test("a second meeting with its room on the same line is in person, even when the first is online", () => {
+  const rows = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 Hall 201")]
+  assert.deepEqual(rows.map((row) => [row.days.join(""), row.type, row.location]), [["MonWed", "online", "Online"], ["Fri", "inperson", "Hall 201"]])
+})

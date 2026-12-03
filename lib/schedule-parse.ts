@@ -518,15 +518,15 @@ export function parseSmartText(text: string): SmartParseResult {
       continue
     }
 
-    const type: DetectedCourse["type"] = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`) ? "online" : entry.place ? "inperson" : inherited?.type ?? "inperson"
     residual = residual
       .replace(/\bCRN\s*\d+\b/gi, " ")
       .replace(/\b[ap]\.?m\.?(?=\s|$)/gi, " ")
       .replace(/\s+/g, " ")
       .trim()
 
+    const saysOnline = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`)
     let location = ""
-    if (type === "online") {
+    if (saysOnline) {
       location = "Online"
       residual = residual.replace(/\bonline\b/gi, " ").replace(/\s+/g, " ").trim()
     } else if (entry.place) {
@@ -540,6 +540,8 @@ export function parseSmartText(text: string): SmartParseResult {
         residual = residual.replace(roomMatch[0], " ").replace(/\s+/g, " ").trim()
       }
     }
+    // A meeting with its own room is in person, even when an earlier meeting is online.
+    const type: DetectedCourse["type"] = saysOnline ? "online" : location ? "inperson" : inherited?.type ?? "inperson"
     if (!location && inherited) location = inherited.location
 
     let title = inherited
