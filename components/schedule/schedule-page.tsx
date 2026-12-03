@@ -417,6 +417,8 @@ export default function SchedulePage() {
     const result = writeRestoredSchedule(restored)
     if (!result.ok) return false
     captureUndo()
+    // Storage already holds exactly this schedule, so the autosave has nothing to write.
+    loadedRef.current = restored
     setCourses(restored.courses)
     setStudyBlocks(restored.studyBlocks)
     setImportantDates(restored.importantDates)
@@ -425,13 +427,24 @@ export default function SchedulePage() {
   }, [captureUndo])
 
   const startNewSchedule = async () => {
-    // Back up whatever the user currently has BEFORE wiping it.
-    const hadData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0
     // The export code loads on first use; it is fetched before anything is cleared.
-    const { generateJSONBackup } = await import("@/lib/export-utils")
+    let generateJSONBackup: typeof import("@/lib/export-utils").generateJSONBackup
+    try {
+      ;({ generateJSONBackup } = await import("@/lib/export-utils"))
+    } catch {
+      toast.error("Couldn't load the backup download, so nothing was cleared. Check your connection and try again.")
+      return
+    }
+    // Back up the schedule as it is now, when the visitor confirms, not as it was when the toast opened.
+    const current = stateRef.current
+    const hadData =
+      current.courses.length > 0 ||
+      current.studyBlocks.length > 0 ||
+      current.importantDates.length > 0 ||
+      current.semesterDates !== null
     captureUndo()
     if (hadData) {
-      const snapshot = generateJSONBackup([...courses, ...studyBlocks], importantDates, semesterDates)
+      const snapshot = generateJSONBackup([...current.courses, ...current.studyBlocks], current.importantDates, current.semesterDates)
       const blob = new Blob([snapshot], { type: "application/json" })
       const url = URL.createObjectURL(blob)
       const link = document.createElement("a")
@@ -599,6 +612,7 @@ export default function SchedulePage() {
                     onRestoreBackup={handleRestoreBackup}
                     onUndo={handleUndo}
                     existingEvents={allEvents}
+                    semesterDates={semesterDates}
                   />
                   <Button
                     onClick={() => setIsGuideOpen(true)}

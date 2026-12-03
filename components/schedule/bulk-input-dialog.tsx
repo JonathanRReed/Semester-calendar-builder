@@ -184,12 +184,14 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
     onImport({ courses, studyBlocks, importantDates: [] })
 
+    // Same conflict note as Smart Paste.
+    const conflictNote = conflicts > 0 ? { description: `⚠ ${conflicts} new conflict(s)` } : undefined
     if (leftOver.length > 0) {
       // Keep the failed lines and the lines past the limit, so nothing is lost or imported twice.
       setTextInput([...errors.map((e) => e.text), ...leftOver].join("\n"))
-      toast.warning(`Took the first ${MAX_IMPORT_ROWS} lines and added ${courses.length + studyBlocks.length} item(s). ${leftOver.length} line(s) are left in the box. Import again to add them.`)
+      toast.warning(`Took the first ${MAX_IMPORT_ROWS} lines and added ${courses.length + studyBlocks.length} item(s). ${leftOver.length} line(s) are left in the box. Import again to add them.`, conflictNote)
     } else if (errors.length === 0) {
-      toast.success(`Added ${courses.length} course event(s) and ${studyBlocks.length} study block(s)`)
+      toast.success(`Added ${courses.length} course event(s) and ${studyBlocks.length} study block(s)`, conflictNote)
       setTextInput("")
       setTextResult(null)
       onOpenChange(false)
@@ -197,7 +199,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
       // Keep ONLY the failed lines in the box so a fix-and-re-import doesn't duplicate
       // the rows that already imported successfully.
       setTextInput(errors.map((e) => e.text).join("\n"))
-      toast.warning(`Added ${courses.length + studyBlocks.length} item(s); ${errors.length} line(s) need attention`)
+      toast.warning(`Added ${courses.length + studyBlocks.length} item(s); ${errors.length} line(s) need attention`, conflictNote)
     }
   }
 

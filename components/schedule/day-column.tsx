@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import type { ScheduleEvent } from "@/types/schedule"
 import { EventCard, cardDensity } from "./event-card"
 import { OverflowChip } from "./overflow-chip"
@@ -61,46 +61,59 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
     }
   }
 
-  // The pointer is captured only once it has really moved. Capturing on pointerdown
-  // made Chromium send the click to the wrapper, so a mouse click never opened the card.
+  // A press is followed on the window until it is released, even after the pointer
+  // leaves the card, so a press never stays pending. The pointer is captured only once
+  // it has really moved: capturing on pointerdown made Chromium send the click to the
+  // wrapper, so a mouse click never opened the card.
+  const stopTrackingRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopTrackingRef.current?.(), [])
+
   const handlePointerDown = (e: React.PointerEvent, eventObj: ScheduleEvent) => {
     if (!onUpdateTime || e.button !== 0) return
+    stopTrackingRef.current?.()
     justDraggedRef.current = false // start each interaction clean (don't swallow a fresh click)
     const isHandle = (e.target as HTMLElement).dataset?.resizeHandle === "true"
-    const d: DragState = { id: eventObj.id, mode: isHandle ? "resize" : "move", startY: e.clientY, deltaY: 0, moved: false }
-    dragRef.current = d
-  }
+    dragRef.current = { id: eventObj.id, mode: isHandle ? "resize" : "move", startY: e.clientY, deltaY: 0, moved: false }
+    const card = e.currentTarget as HTMLElement
+    const pointerId = e.pointerId
 
-  const handlePointerMove = (e: React.PointerEvent) => {
-    const d = dragRef.current
-    if (!d) return
-    const deltaY = e.clientY - d.startY
-    if (!d.moved && Math.abs(deltaY) <= 4) return
-    if (!d.moved) {
-      try {
-        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-      } catch {
-        /* ignore */
+    const onMove = (ev: PointerEvent) => {
+      const d = dragRef.current
+      if (!d || ev.pointerId !== pointerId) return
+      const deltaY = ev.clientY - d.startY
+      if (!d.moved && Math.abs(deltaY) <= 4) return
+      if (!d.moved) {
+        try {
+          card.setPointerCapture(pointerId)
+        } catch {
+          /* ignore */
+        }
+      }
+      const next = { ...d, deltaY, moved: true }
+      dragRef.current = next
+      setDrag(next)
+    }
+    const finish = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
+      const d = dragRef.current
+      stop()
+      if (ev.type === "pointerup" && d?.moved) {
+        justDraggedRef.current = true
+        commitDrag(eventObj, d.mode, d.deltaY)
       }
     }
-    const next = { ...d, deltaY, moved: true }
-    dragRef.current = next
-    setDrag(next)
-  }
-
-  const handlePointerUp = (eventObj: ScheduleEvent) => {
-    const d = dragRef.current
-    dragRef.current = null
-    setDrag(null)
-    if (d && d.id === eventObj.id && d.moved) {
-      justDraggedRef.current = true
-      commitDrag(eventObj, d.mode, d.deltaY)
+    const stop = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", finish)
+      window.removeEventListener("pointercancel", finish)
+      stopTrackingRef.current = null
+      dragRef.current = null
+      setDrag(null)
     }
-  }
-
-  const cancelDrag = () => {
-    dragRef.current = null
-    setDrag(null)
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", finish)
+    window.addEventListener("pointercancel", finish)
+    stopTrackingRef.current = stop
   }
 
   const layout = React.useMemo(() => layoutDayEvents(events), [events])
@@ -163,9 +176,6 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
               style={{ position: "absolute", top: `${top}px`, height: `${shownHeight}px`, zIndex: lane + 1, ...(besideChip ? besideChipBox : laneBox(lane, lanes)), ...dragStyle }}
               className={onUpdateTime ? "group/drag cursor-grab touch-none" : undefined}
               onPointerDown={onUpdateTime ? (e) => handlePointerDown(e, event) : undefined}
-              onPointerMove={onUpdateTime ? handlePointerMove : undefined}
-              onPointerUp={onUpdateTime ? () => handlePointerUp(event) : undefined}
-              onPointerCancel={onUpdateTime ? cancelDrag : undefined}
               onClickCapture={(e) => {
                 if (justDraggedRef.current) {
                   e.stopPropagation()
@@ -182,9 +192,11 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
                 narrow={lanes > 1}
               />
               {onUpdateTime && (
+                // On a short card this edge covers the middle. A press that does not move opens the editor, as the card does.
                 <div
                   data-resize-handle="true"
                   className="absolute bottom-0 left-1 right-1 h-2 cursor-ns-resize rounded-b opacity-0 group-hover/drag:opacity-100 bg-foreground/20"
+                  onClick={() => onEventClick?.(event)}
                   aria-hidden
                 />
               )}

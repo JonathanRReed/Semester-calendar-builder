@@ -37,9 +37,14 @@ export function OverflowChip({ day, events, conflictingIds, onEventClick }: Over
           {count}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-2" align="start">
-        <p className="px-1 pb-1.5 text-xs text-muted-foreground">Also at this time on {day}</p>
-        <ul className="space-y-1">
+      {/* A long list scrolls inside the space the screen has, so every event stays reachable. */}
+      <PopoverContent
+        className="flex w-64 flex-col p-2 max-h-[min(24rem,var(--radix-popover-content-available-height))]"
+        align="start"
+        collisionPadding={8}
+      >
+        <p className="flex-shrink-0 px-1 pb-1.5 text-xs text-muted-foreground">Also at this time on {day}</p>
+        <ul className="min-h-0 space-y-1 overflow-y-auto overscroll-contain p-0.5">
           {events.map((event) => {
             const styles = eventVisual(event.type)
             return (

@@ -13,17 +13,18 @@ import {
 import { Database, Upload, RotateCcw, Plus } from "lucide-react"
 
 // Import code and the Add Semester Info dialog load on first use. The menu opening
-// starts the download, so they are ready by the time an item is picked.
+// starts the download, so they are ready by the time an item is picked. A failed
+// download shows a toast and leaves the page as it was.
 const loadBulkDialog = () => import("./bulk-input-dialog")
-const BulkInputDialog = React.lazy(() => loadBulkDialog().then((mod) => ({ default: mod.BulkInputDialog })))
+type BulkDialogComponent = Awaited<ReturnType<typeof loadBulkDialog>>["BulkInputDialog"]
 const loadImporters = () => Promise.all([import("@/lib/import-utils"), import("@/lib/backup-restore")])
 const preloadImportCode = () => {
-  void loadBulkDialog()
-  void loadImporters()
+  loadBulkDialog().catch(() => {})
+  loadImporters().catch(() => {})
 }
 import type { StoredSchedule } from "@/lib/schedule-utils"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
-import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent } from "@/types/schedule"
+import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent, SemesterDates } from "@/types/schedule"
 
 interface DataManagementProps {
   onDataUpdate: (data: { courses: CourseEvent[]; studyBlocks: StudyBlock[]; importantDates: ImportantDate[]; mode?: "append" | "replace" }) => void
@@ -31,6 +32,8 @@ interface DataManagementProps {
   onRestoreBackup: (schedule: StoredSchedule) => boolean
   onUndo?: () => void
   existingEvents?: ScheduleEvent[]
+  /** The planner's term, so an .ics import can say when a file stops repeating a class sooner. */
+  semesterDates?: SemesterDates | null
 }
 
 export type DataManagementHandle = {
@@ -42,12 +45,12 @@ export type DataManagementHandle = {
 }
 
 export const DataManagement = React.forwardRef<DataManagementHandle, DataManagementProps>(function DataManagement(
-  { onDataUpdate, onRestoreBackup, onUndo, existingEvents = [] }: DataManagementProps,
+  { onDataUpdate, onRestoreBackup, onUndo, existingEvents = [], semesterDates = null }: DataManagementProps,
   ref,
 ) {
   const [bulkInputOpen, setBulkInputOpen] = React.useState(false)
   const [menuOpen, setMenuOpen] = React.useState(false)
-  const [bulkMounted, setBulkMounted] = React.useState(false)
+  const [BulkInputDialog, setBulkInputDialog] = React.useState<BulkDialogComponent | null>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const importInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -69,7 +72,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         toast.error("Couldn't load the importer. Check your connection and try again.")
         return
       }
-      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile, listReasons }] = importers
+      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile, listReasons, restoreToastTitle }] = importers
 
       // JSON backup → full restore (replace everything, incl. semester dates).
       // Checked first: a file that isn't a usable backup changes nothing.
@@ -85,11 +88,11 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
           })
           return
         }
-        const restoredText = `Restored ${check.restored} item${check.restored === 1 ? "" : "s"} from ${file.name}`
+        const restoredText = restoreToastTitle(check, file.name)
         const undo = onUndo ? { action: { label: "Undo", onClick: onUndo } } : {}
-        if (check.skipped > 0) {
-          toast.warning(`${restoredText}. Skipped ${check.skipped}.`, {
-            description: listReasons(check.reasons),
+        if (check.skipped > 0 || check.needsFix > 0) {
+          toast.warning(restoredText, {
+            description: listReasons([...check.reasons, ...check.fixReasons]),
             ...undo,
           })
         } else {
@@ -102,7 +105,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       if (name.endsWith(".csv")) {
         result = parseCSVToSchedule(content)
       } else if (name.endsWith(".ics")) {
-        result = parseICSToSchedule(content)
+        result = parseICSToSchedule(content, semesterDates)
       } else {
         toast.error("Please upload a CSV, ICS, or JSON file")
         return
@@ -115,9 +118,13 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       })
 
       const total = result.courses.length + result.studyBlocks.length + result.importantDates.length
-      if (result.errors.length > 0) {
+      const notes = result.notes ?? []
+      if (result.errors.length > 0 || notes.length > 0) {
+        const skipped = result.errors.length > 0
+          ? `${result.errors.length} row(s) skipped: ${result.errors.slice(0, 3).join(" • ")}${result.errors.length > 3 ? " …" : ""}`
+          : ""
         toast.warning(`Imported ${total} item${total === 1 ? "" : "s"} from ${file.name}`, {
-          description: `${result.errors.length} row(s) skipped: ${result.errors.slice(0, 3).join(" • ")}${result.errors.length > 3 ? " …" : ""}`,
+          description: [skipped, notes.length > 0 ? listReasons(notes, 2) : ""].filter(Boolean).join(" "),
         })
       } else {
         toast.success(`Imported ${total} item${total === 1 ? "" : "s"} from ${file.name}`)
@@ -171,6 +178,18 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
     })
   }, [onDataUpdate])
 
+  // Load the Add Semester Info dialog, then open it. A failed download changes nothing.
+  const openBulkInput = React.useCallback(() => {
+    setMenuOpen(false)
+    loadBulkDialog().then(
+      (mod) => {
+        setBulkInputDialog(() => mod.BulkInputDialog)
+        setBulkInputOpen(true)
+      },
+      () => toast.error("Couldn't load Add Semester Info. Check your connection and try again."),
+    )
+  }, [])
+
   React.useImperativeHandle(
     ref,
     () => ({
@@ -180,11 +199,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
           triggerRef.current?.focus()
         })
       },
-      openBulkInput: () => {
-        setMenuOpen(false)
-        setBulkMounted(true)
-        setBulkInputOpen(true)
-      },
+      openBulkInput,
       triggerFileImport: () => {
         setMenuOpen(false)
         importInputRef.current?.click()
@@ -198,14 +213,8 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         handleClearAll()
       },
     }),
-    [handleResetToExample, handleClearAll],
+    [handleResetToExample, handleClearAll, openBulkInput],
   )
-
-  const handleOpenBulkInput = React.useCallback(() => {
-    setMenuOpen(false)
-    setBulkMounted(true)
-    setBulkInputOpen(true)
-  }, [])
 
   const handleTriggerImport = React.useCallback(() => {
     setMenuOpen(false)
@@ -228,7 +237,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={handleOpenBulkInput}>
+          <DropdownMenuItem onClick={openBulkInput}>
             <Plus className="w-4 h-4 mr-2" />
             Add Semester Info
           </DropdownMenuItem>
@@ -266,15 +275,13 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
       <input ref={importInputRef} type="file" accept=".csv,.ics,.json" onChange={handleFileImport} className="hidden" />
 
-      {(bulkInputOpen || bulkMounted) && (
-        <React.Suspense fallback={null}>
-          <BulkInputDialog
-            open={bulkInputOpen}
-            onOpenChange={setBulkInputOpen}
-            onImport={onDataUpdate}
-            existingEvents={existingEvents}
-          />
-        </React.Suspense>
+      {BulkInputDialog && (
+        <BulkInputDialog
+          open={bulkInputOpen}
+          onOpenChange={setBulkInputOpen}
+          onImport={onDataUpdate}
+          existingEvents={existingEvents}
+        />
       )}
     </>
   )

@@ -21,6 +21,16 @@ import { toast } from "sonner"
 // Export code loads on first use; opening the menu starts the download.
 const loadExports = () => import("@/lib/export-utils")
 
+/** The export code, or null after telling the visitor it could not be downloaded. */
+async function loadExportsOrSay(): Promise<Awaited<ReturnType<typeof loadExports>> | null> {
+  try {
+    return await loadExports()
+  } catch {
+    toast.error("Couldn't load the exporter. Check your connection and try again.")
+    return null
+  }
+}
+
 interface ExportMenuProps {
   events: ScheduleEvent[]
   importantDates?: ImportantDate[]
@@ -63,14 +73,18 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
 
   // Open a review step before generating the calendar file.
   const handleExportICS = async () => {
-    const { summarizeIcsExport } = await loadExports()
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { summarizeIcsExport } = exports
     setSummary(summarizeIcsExport(events, importantDates, semester))
     setReviewOpen(true)
   }
 
   // Each export saves its file here and shows one success toast.
   const handleConfirmICS = async () => {
-    const { generateICSFile } = await loadExports()
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { generateICSFile } = exports
     downloadText(generateICSFile(events, importantDates, semester), "semester-schedule.ics", "text/calendar;charset=utf-8")
     trackExport()
     setReviewOpen(false)
@@ -80,13 +94,17 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   const handleCopyText = async () => {
-    const { copyTextSummary } = await loadExports()
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { copyTextSummary } = exports
     await copyTextSummary(events, importantDates)
     trackExport()
   }
 
   const handleExportCSV = async () => {
-    const { generateCSV } = await loadExports()
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { generateCSV } = exports
     downloadText(generateCSV(events, importantDates), "course-schedule.csv", "text/csv;charset=utf-8")
     trackExport()
     toast.success("Schedule exported as CSV", {
@@ -95,14 +113,16 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   const handleBackup = async () => {
-    const { downloadJSONBackup } = await loadExports()
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { downloadJSONBackup } = exports
     downloadJSONBackup(events, importantDates, semester)
     trackExport()
   }
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => { if (open) void loadExports() }}>
+      <DropdownMenu onOpenChange={(open) => { if (open) loadExports().catch(() => {}) }}>
         <DropdownMenuTrigger asChild>
           <Button ref={ref} variant="outline" size="sm" disabled={isExporting}>
             <Download className="w-4 h-4 mr-2" />
