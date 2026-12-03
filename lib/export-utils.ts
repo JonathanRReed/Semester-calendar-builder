@@ -570,11 +570,19 @@ const CSV_HEADERS = [
   "Date",
   "End Date",
   "Recurrence Group",
+  "Difficulty",
+  "Sentiment",
 ] as const
 
+// A spreadsheet runs a cell that starts with = + - @ tab or CR as a formula. Put an
+// apostrophe in front so it shows as text; the CSV reader removes exactly one again.
+const FORMULA_START = /^'*[=+\-@\t\r]/
+
 function csvCell(value: string | number | undefined | null): string {
-  const s = value == null ? "" : String(value)
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+  let s = value == null ? "" : String(value)
+  if (FORMULA_START.test(s)) s = `'${s}`
+  // Quote anything with a separator or with spaces at either end, so the reader keeps them.
+  if (/[",\n\r]/.test(s) || /^\s|\s$/.test(s)) return `"${s.replace(/"/g, '""')}"`
   return s
 }
 
@@ -594,11 +602,13 @@ export function generateCSV(events: ScheduleEvent[], importantDates: ImportantDa
         isAsync(event) ? "Async" : event.endCT,
         "location" in event && event.location ? event.location : "",
         "instructor" in event && event.instructor ? event.instructor : "",
-        "credits" in event && event.credits ? event.credits : "",
+        "credits" in event ? event.credits : "",
         event.type === "study" && "notes" in event && event.notes ? event.notes : "",
         "",
         "",
         event.recurrenceGroupId ?? "",
+        "difficulty" in event ? event.difficulty : "",
+        "sentiment" in event ? event.sentiment : "",
       ]
         .map(csvCell)
         .join(","),
@@ -622,13 +632,16 @@ export function generateCSV(events: ScheduleEvent[], importantDates: ImportantDa
         d.date,
         d.endDate ?? "",
         "",
+        "",
+        "",
       ]
         .map(csvCell)
         .join(","),
     )
   }
 
-  return rows.join("\n")
+  // RFC 4180 records end in CRLF. The reader accepts LF too.
+  return rows.join("\r\n")
 }
 
 export function downloadCSV(events: ScheduleEvent[], importantDates: ImportantDate[] = []) {

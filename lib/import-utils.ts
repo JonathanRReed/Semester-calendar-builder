@@ -1,6 +1,6 @@
 import type { CourseEvent, StudyBlock, ImportantDate, DayOfWeek, SemesterDates } from "@/types/schedule"
 import { normalizeDay, parseTime, DAY_ORDER } from "./schedule-parse"
-import { validateBackupDocument, type BackupValidation } from "./schedule-schema"
+import { isCalendarDate, validateBackupDocument, type BackupValidation } from "./schedule-schema"
 
 export interface ImportResult {
   courses: CourseEvent[]
@@ -34,13 +34,43 @@ function normalizeCourseType(input: string): CourseEvent["type"] {
 // CSV
 // ==========================================
 
-/** RFC-4180-ish CSV parser: handles quoted fields, escaped quotes, embedded commas/newlines. */
-function parseCSVRows(text: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
+interface CSVCell {
+  value: string
+  quoted: boolean
+}
+
+interface CSVRecord {
+  cells: CSVCell[]
+  /** 1-based record number in the file, counting the header. */
+  recordNumber: number
+}
+
+/**
+ * RFC 4180 CSV reader: quoted fields, escaped quotes, embedded commas and newlines,
+ * CRLF or LF records. A quoted field that never closes stops the read and is reported
+ * with the record it started in, instead of swallowing the rest of the file.
+ */
+function parseCSVRows(text: string): { records: CSVRecord[]; error?: string } {
+  const records: CSVRecord[] = []
+  let row: CSVCell[] = []
   let field = ""
+  let fieldQuoted = false
   let inQuotes = false
-  let i = 0
+  let recordNumber = 1
+  let quoteOpenedIn = 1
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0
+
+  const endField = () => {
+    row.push({ value: field, quoted: fieldQuoted })
+    field = ""
+    fieldQuoted = false
+  }
+  const endRecord = () => {
+    endField()
+    if (row.some((cell) => cell.value.trim() !== "")) records.push({ cells: row, recordNumber })
+    row = []
+    recordNumber++
+  }
 
   while (i < text.length) {
     const c = text[i]
@@ -61,12 +91,13 @@ function parseCSVRows(text: string): string[][] {
     }
     if (c === '"') {
       inQuotes = true
+      fieldQuoted = true
+      quoteOpenedIn = recordNumber
       i++
       continue
     }
     if (c === ",") {
-      row.push(field)
-      field = ""
+      endField()
       i++
       continue
     }
@@ -75,22 +106,33 @@ function parseCSVRows(text: string): string[][] {
       continue
     }
     if (c === "\n") {
-      row.push(field)
-      rows.push(row)
-      row = []
-      field = ""
+      endRecord()
       i++
       continue
     }
     field += c
     i++
   }
-  if (field.length > 0 || row.length > 0) {
-    row.push(field)
-    rows.push(row)
+  if (inQuotes) {
+    return {
+      records,
+      error: `Row ${quoteOpenedIn}: a quoted cell starts here and never closes, so this row and the rows after it were not imported. Add the missing " and import the file again.`,
+    }
   }
-  return rows.filter((r) => r.some((cell) => cell.trim() !== ""))
+  if (field.length > 0 || row.length > 0) endRecord()
+  return { records }
 }
+
+// Spreadsheet apps run a cell that starts with one of these as a formula. The writer
+// puts an apostrophe in front; the reader removes exactly one apostrophe again.
+const FORMULA_START = /^'*[=+\-@\t\r]/
+
+function unprotectCSVCell(value: string): string {
+  return value.startsWith("'") && FORMULA_START.test(value) ? value.slice(1) : value
+}
+
+// Free-text columns keep their spaces when the cell is quoted. Other cells are trimmed.
+const FREE_TEXT_FIELDS = new Set(["title", "courseCode", "section", "location", "instructor", "notes", "sentiment"])
 
 // Map a raw header cell to a canonical field name.
 const HEADER_ALIASES: Record<string, string> = {
@@ -115,32 +157,44 @@ const HEADER_ALIASES: Record<string, string> = {
 const CANONICAL_ORDER = [
   "type", "title", "courseCode", "section", "day", "startTime", "endTime",
   "location", "instructor", "credits", "notes", "date", "endDate", "recurrenceGroupId",
+  "difficulty", "sentiment",
 ]
 
 function looksLikeHeader(cells: string[]): boolean {
   return cells.some((c) => HEADER_ALIASES[c.trim().toLowerCase()] !== undefined)
 }
 
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+
 export function parseCSVToSchedule(csvContent: string): ImportResult {
   const result = emptyResult()
-  const rows = parseCSVRows(csvContent)
-  if (rows.length === 0) return result
+  const { records, error } = parseCSVRows(csvContent)
+  if (records.length === 0) {
+    if (error) result.errors.push(error)
+    return result
+  }
 
-  const firstRow = rows[0] ?? []
+  const firstRow = records[0]?.cells.map((cell) => cell.value) ?? []
   const hasHeader = looksLikeHeader(firstRow)
   const headers = hasHeader
     ? firstRow.map((h) => HEADER_ALIASES[h.trim().toLowerCase()] ?? h.trim().toLowerCase())
     : CANONICAL_ORDER
 
-  const dataRows = hasHeader ? rows.slice(1) : rows
-  // Track synthetic recurrence groups for course rows that lack an explicit group id.
+  const dataRows = hasHeader ? records.slice(1) : records
+  // A file with a recurrence column says which rows are linked. Only files without
+  // one get synthetic groups for rows that describe the same meeting on other days.
+  const hasRecurrenceColumn = hasHeader && headers.includes("recurrenceGroupId")
   const syntheticGroups = new Map<string, string>()
 
-  dataRows.forEach((cells, idx) => {
-    const rowNum = idx + (hasHeader ? 2 : 1)
+  dataRows.forEach(({ cells, recordNumber: rowNum }) => {
     const row: Record<string, string> = {}
     headers.forEach((h, i) => {
-      row[h] = (cells[i] ?? "").trim()
+      const cell = cells[i]
+      if (!cell) {
+        row[h] = ""
+        return
+      }
+      row[h] = unprotectCSVCell(cell.quoted && FREE_TEXT_FIELDS.has(h) ? cell.value : cell.value.trim())
     })
 
     const hasDate = !!row.date
@@ -148,6 +202,18 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
 
     // Important date: anything with a concrete calendar date.
     if (hasDate) {
+      if (!isCalendarDate(row.date)) {
+        result.errors.push(`Row ${rowNum}: the date "${row.date}" is not a real calendar date. Use YYYY-MM-DD.`)
+        return
+      }
+      if (row.endDate && !isCalendarDate(row.endDate)) {
+        result.errors.push(`Row ${rowNum}: the end date "${row.endDate}" is not a real calendar date. Use YYYY-MM-DD.`)
+        return
+      }
+      if (row.endDate && row.endDate < (row.date as string)) {
+        result.errors.push(`Row ${rowNum}: the end date ${row.endDate} is before the start date ${row.date}.`)
+        return
+      }
       const date: ImportantDate = {
         id: crypto.randomUUID(),
         title: row.title || "Important Date",
@@ -159,8 +225,16 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
       if (row.location) date.location = row.location
       if (row.startTime && row.startTime.toLowerCase() !== "async") {
         const st = parseTime(row.startTime)
-        if (st) date.startTime = st
         const et = row.endTime ? parseTime(row.endTime) : null
+        if (!st || (row.endTime && !et)) {
+          result.errors.push(`Row ${rowNum}: the time "${row.startTime}${row.endTime ? `–${row.endTime}` : ""}" is not a time like 09:30.`)
+          return
+        }
+        if (et && toMinutes(et) <= toMinutes(st)) {
+          result.errors.push(`Row ${rowNum}: the end time ${et} is not after the start time ${st}. Events must end on the day they start.`)
+          return
+        }
+        date.startTime = st
         if (et) date.endTime = et
       }
       result.importantDates.push(date)
@@ -181,6 +255,10 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
       const et = parseTime(row.endTime ?? "")
       if (!st || !et) {
         result.errors.push(`Row ${rowNum}: bad time "${row.startTime ?? ""}–${row.endTime ?? ""}"`)
+        return
+      }
+      if (toMinutes(et) <= toMinutes(st)) {
+        result.errors.push(`Row ${rowNum}: the end time ${et} is not after the start time ${st}. Events must end on the day they start.`)
         return
       }
       startCT = st
@@ -215,19 +293,27 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
       instructor: row.instructor || "",
     }
     if (row.credits) {
-      const credits = Number.parseInt(row.credits, 10)
-      if (Number.isFinite(credits)) course.credits = credits
+      const credits = Number(row.credits)
+      if (!Number.isFinite(credits) || credits < 0 || credits > 30) {
+        result.errors.push(`Row ${rowNum}: the credits "${row.credits}" must be a number from 0 to 30.`)
+        return
+      }
+      course.credits = credits
     }
     if (row.difficulty) {
-      const difficulty = Number.parseInt(row.difficulty, 10)
-      if (Number.isFinite(difficulty)) course.difficulty = difficulty
+      const difficulty = Number(row.difficulty)
+      if (!Number.isInteger(difficulty) || difficulty < 0 || difficulty > 5) {
+        result.errors.push(`Row ${rowNum}: the difficulty "${row.difficulty}" must be a whole number from 0 to 5.`)
+        return
+      }
+      course.difficulty = difficulty
     }
     if (row.sentiment) course.sentiment = row.sentiment
 
     // Preserve explicit groups; otherwise link rows that describe the same meeting on different days.
     if (row.recurrenceGroupId) {
       course.recurrenceGroupId = row.recurrenceGroupId
-    } else {
+    } else if (!hasRecurrenceColumn) {
       const key = `${course.type}|${course.courseCode}|${course.section}|${course.title}|${startCT}|${endCT}`
       if (!syntheticGroups.has(key)) syntheticGroups.set(key, crypto.randomUUID())
       course.recurrenceGroupId = syntheticGroups.get(key)
@@ -235,6 +321,7 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
     result.courses.push(course)
   })
 
+  if (error) result.errors.push(error)
   return result
 }
 
