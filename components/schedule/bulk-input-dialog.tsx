@@ -13,9 +13,17 @@ import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent, DayOfWeek } from "@/types/schedule"
 import { generateRecurringEvents } from "@/lib/schedule-utils"
-import { detectAllConflicts } from "@/lib/conflict-utils"
-import { parsePipeCourseLine, parseDayList, parseSmartText, type DetectedCourse } from "@/lib/schedule-parse"
-import { timeRangeProblem } from "@/lib/time-range-check"
+import { countAddedConflicts } from "@/lib/conflict-utils"
+import {
+  findDuplicateRows,
+  parseDayList,
+  parseDayListStrict,
+  parsePipeCourseLine,
+  parseSmartText,
+  type DetectedCourse,
+  type UnmatchedLine,
+} from "@/lib/schedule-parse"
+import { MISSING_TIME_MESSAGE, timeRangeProblem } from "@/lib/time-range-check"
 import { FieldError } from "./field-error"
 
 interface BulkInputDialogProps {
@@ -47,6 +55,7 @@ interface TextResult {
 interface EditableRow {
   include: boolean
   courseCode: string
+  section: string
   title: string
   daysText: string
   startCT: string
@@ -55,11 +64,8 @@ interface EditableRow {
   instructor: string
   type: "inperson" | "online" | "exam"
   confidence: DetectedCourse["confidence"]
-}
-
-interface UnreadLine {
-  line: number
-  text: string
+  /** The parser's reason when it found no usable time. The row stays blocked until times are entered. */
+  timeIssue?: string
 }
 
 const DAY_BUTTONS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -67,59 +73,40 @@ const DAY_BUTTONS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 /** Most rows one import takes, so a huge paste can't freeze the tab. */
 export const MAX_IMPORT_ROWS = 200
 
-// How many overlaps the added events take part in (with the schedule or with each
-// other). One pass over the combined list.
-// TODO(merge): switch to the fast counter being added to lib/conflict-utils.ts.
-function countNewConflicts(existing: ScheduleEvent[], added: ScheduleEvent[]): number {
-  if (added.length === 0) return 0
-  const addedIds = new Set(added.map((event) => event.id))
-  return detectAllConflicts([...existing, ...added]).filter(
-    (conflict) => addedIds.has(conflict.event1Id) || addedIds.has(conflict.event2Id),
-  ).length
+const sentence = (text: string) => {
+  const trimmed = text.trim()
+  const capped = trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+  return /[.!?]$/.test(capped) ? capped : `${capped}.`
 }
 
-// Rows that repeat an earlier row exactly, mapped to that earlier row's number.
-function findDuplicateRows(rows: EditableRow[]): Map<number, number> {
-  const firstSeen = new Map<string, number>()
-  const duplicates = new Map<number, number>()
-  rows.forEach((row, index) => {
-    const key = JSON.stringify([
-      row.courseCode.trim().toUpperCase(),
-      row.title.trim().toLowerCase(),
-      parseDayList(row.daysText).join(","),
-      row.startCT,
-      row.endCT,
-      row.location.trim().toLowerCase(),
-      row.type,
-    ])
-    const first = firstSeen.get(key)
-    if (first === undefined) firstSeen.set(key, index)
-    else duplicates.set(index, first)
-  })
-  return duplicates
+/** Why a row's times can't be imported yet, using the parser's own reason while both are blank. */
+function rowTimeProblem(row: EditableRow): string | null {
+  if (!row.startCT && !row.endCT && row.timeIssue) return `${sentence(row.timeIssue)} ${MISSING_TIME_MESSAGE}`
+  return timeRangeProblem(row.startCT, row.endCT)
 }
 
-// Accepts today's array result or a { courses, unmatched } result from the parser.
-// Without a parser list, lines that produced no row are the unread ones.
-function readSmartResult(text: string, result: unknown): { detected: DetectedCourse[]; unread: UnreadLine[] } {
-  const shaped = result as { courses?: DetectedCourse[]; rows?: DetectedCourse[]; unmatched?: unknown }
-  const detected: DetectedCourse[] = Array.isArray(result) ? result : shaped.courses ?? shaped.rows ?? []
-  const fromParser = (Array.isArray(result) ? (result as { unmatched?: unknown }).unmatched : shaped.unmatched) as
-    | (UnreadLine | string)[]
-    | undefined
-  if (Array.isArray(fromParser)) {
-    return {
-      detected,
-      unread: fromParser.map((item, i) => (typeof item === "string" ? { line: i + 1, text: item } : item)),
-    }
+function rowDayProblem(row: EditableRow): string | null {
+  const days = parseDayListStrict(row.daysText)
+  return days.ok ? null : sentence(days.error)
+}
+
+const asDuplicateCheckRow = (row: EditableRow) => ({
+  courseCode: row.courseCode,
+  title: row.title,
+  days: row.daysText,
+  startCT: row.startCT,
+  endCT: row.endCT,
+})
+
+/** Rows that repeat an earlier row, mapped to the first row they repeat. */
+function duplicateRowMap(rows: EditableRow[]): Map<number, number> {
+  const checkRows = rows.map(asDuplicateCheckRow)
+  const map = new Map<number, number>()
+  for (const index of findDuplicateRows(checkRows)) {
+    const first = checkRows.findIndex((row, j) => j < index && findDuplicateRows([row, checkRows[index]!]).length === 1)
+    if (first >= 0) map.set(index, first)
   }
-  const matched = new Set(detected.map((d) => d.raw))
-  const unread: UnreadLine[] = []
-  text.split("\n").forEach((raw, i) => {
-    const line = raw.trim()
-    if (line && !matched.has(line)) unread.push({ line: i + 1, text: line })
-  })
-  return { detected, unread }
+  return map
 }
 
 export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents = [] }: BulkInputDialogProps) {
@@ -141,7 +128,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
   const [smartInput, setSmartInput] = useState("")
   const [smartRows, setSmartRows] = useState<EditableRow[] | null>(null)
-  const [smartUnread, setSmartUnread] = useState<UnreadLine[]>([])
+  const [smartUnread, setSmartUnread] = useState<UnmatchedLine[]>([])
   const [smartLeftOver, setSmartLeftOver] = useState<string[]>([])
 
   // ---- Bulk text ----
@@ -187,7 +174,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
       }
     })
 
-    const conflicts = countNewConflicts(existingEvents, [...courses, ...studyBlocks])
+    const conflicts = countAddedConflicts(existingEvents, [...courses, ...studyBlocks])
     setTextResult({ courses: courses.length, studyBlocks: studyBlocks.length, errors, conflicts, leftOver: leftOver.length })
 
     if (courses.length === 0 && studyBlocks.length === 0) {
@@ -234,7 +221,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     if (Number.isFinite(credits)) base.credits = credits
 
     const courses = generateRecurringEvents(base, quickCourse.days as DayOfWeek[])
-    const conflicts = countNewConflicts(existingEvents, courses)
+    const conflicts = countAddedConflicts(existingEvents, courses)
 
     onImport({ courses, studyBlocks: [], importantDates: [] })
     toast.success(`Added ${courses.length} course event(s)`, {
@@ -249,8 +236,9 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
   // ---- Smart paste ----
   const handleSmartDetect = () => {
-    const { detected, unread } = readSmartResult(smartInput, parseSmartText(smartInput))
-    setSmartUnread(unread)
+    const parsed = parseSmartText(smartInput)
+    const detected: DetectedCourse[] = [...parsed]
+    setSmartUnread(parsed.unmatched)
     if (detected.length === 0) {
       toast.error("Couldn't detect any courses — try the Bulk or Quick tabs")
       setSmartRows([])
@@ -260,17 +248,19 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     const rows: EditableRow[] = detected.slice(0, MAX_IMPORT_ROWS).map((d) => ({
       include: true,
       courseCode: d.courseCode,
+      section: d.section,
       title: d.title,
       daysText: d.days.join(", "),
       startCT: d.startCT,
       endCT: d.endCT,
       location: d.location,
-      instructor: d.instructor ?? "",
+      instructor: d.instructor,
       type: d.type,
       confidence: d.confidence,
+      ...(d.needsTime && d.timeIssue ? { timeIssue: d.timeIssue } : {}),
     }))
     // A row pasted twice starts unticked; the visitor can tick it back.
-    for (const index of findDuplicateRows(rows).keys()) {
+    for (const index of findDuplicateRows(rows.map(asDuplicateCheckRow))) {
       const row = rows[index]
       if (row) row.include = false
     }
@@ -282,9 +272,9 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     setSmartRows((rows) => rows?.map((r, idx) => (idx === i ? { ...r, ...patch } : r)) ?? null)
   }
 
-  const rowTimeProblems = (smartRows ?? []).map((row) => timeRangeProblem(row.startCT, row.endCT))
+  const rowTimeProblems = (smartRows ?? []).map(rowTimeProblem)
   const rowsNeedingTime = (smartRows ?? []).filter((row, i) => row.include && rowTimeProblems[i]).length
-  const duplicateRows = findDuplicateRows(smartRows ?? [])
+  const duplicateRows = duplicateRowMap(smartRows ?? [])
 
   const handleSmartImport = () => {
     if (!smartRows || rowsNeedingTime > 0) return
@@ -301,7 +291,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
       const base: Omit<CourseEvent, "id" | "day"> = {
         title: row.courseCode ? `${row.courseCode} ${row.title}`.trim() : row.title,
         courseCode: row.courseCode,
-        section: "",
+        section: row.section,
         type: row.type,
         startCT: row.startCT,
         endCT: row.endCT,
@@ -316,7 +306,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
       return
     }
 
-    const conflicts = countNewConflicts(existingEvents, courses)
+    const conflicts = countAddedConflicts(existingEvents, courses)
     onImport({ courses, studyBlocks: [], importantDates: [] })
     toast.success(`Added ${courses.length} course event(s)`, {
       description: [
@@ -405,6 +395,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                 )}
                 {smartRows.map((row, i) => {
                   const timeProblem = row.include ? rowTimeProblems[i] ?? null : null
+                  const dayProblem = row.include ? rowDayProblem(row) : null
                   const duplicateOf = duplicateRows.get(i)
                   const rowName = row.courseCode || row.title || `row ${i + 1}`
                   return (
@@ -462,6 +453,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                         onChange={(e) => updateRow(i, { daysText: e.target.value })}
                         placeholder="Days (MWF)"
                         aria-label={`Days, row ${i + 1}`}
+                        aria-invalid={!!dayProblem}
                         className="text-sm"
                       />
                       <Input
@@ -497,6 +489,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                         className="text-sm col-span-2 sm:col-span-1"
                       />
                     </div>
+                    <FieldError message={dayProblem} />
                     <FieldError message={timeProblem} />
                   </div>
                   )
@@ -517,12 +510,14 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
               <div className="space-y-1 text-xs text-muted-foreground">
                 <p>
                   {smartUnread.length === 1 ? "1 line wasn't read as a course" : `${smartUnread.length} lines weren't read as courses`}.
-                  Add these with Quick Add if you need them.
                 </p>
-                <ul className="max-h-32 overflow-y-auto rounded-md border border-border/50 p-2 font-mono space-y-0.5">
+                <ul className="max-h-40 overflow-y-auto rounded-md border border-border/50 p-2 space-y-1.5">
                   {smartUnread.slice(0, 50).map((item) => (
-                    <li key={`${item.line}-${item.text}`} className="truncate" title={item.text}>
-                      Line {item.line}: {item.text}
+                    <li key={`${item.line}-${item.text}`}>
+                      <span className="block truncate font-mono text-foreground" title={item.text}>
+                        Line {item.line}: {item.text}
+                      </span>
+                      <span className="block">{sentence(item.reason)}</span>
                     </li>
                   ))}
                   {smartUnread.length > 50 && <li>…and {smartUnread.length - 50} more</li>}
