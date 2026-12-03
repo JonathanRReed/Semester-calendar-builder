@@ -10,15 +10,30 @@ export class DialogLoadError extends Error {
   }
 }
 
+// What a failed download looks like. Turbopack and webpack name their error ChunkLoadError.
+// A browser's own import() fails with one of these messages (Chrome and Edge, Firefox, Safari).
+const MODULE_FETCH_FAILED = /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed/i
+
+/** True when the dialog's code could not be downloaded, not when it downloaded and then threw. */
+export function isChunkLoadFailure(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false
+  const { name, message } = error as { name?: unknown; message?: unknown }
+  return name === "ChunkLoadError" || (typeof message === "string" && MODULE_FETCH_FAILED.test(message))
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any dialog component
 type AnyComponent = React.ComponentType<any>
 
-/** The module shape React.lazy wants. A failed download becomes a DialogLoadError. */
+/**
+ * The module shape React.lazy wants. A failed download becomes a DialogLoadError. Any other
+ * rejection, such as a module that throws while it runs, is passed on as it is, so it reaches
+ * the page's error screen instead of being reported as a connection problem.
+ */
 export function loadDialogModule<C extends AnyComponent>(load: () => Promise<C>): Promise<{ default: C }> {
   return load().then(
     (component) => ({ default: component }),
     (error: unknown) => {
-      throw new DialogLoadError(error)
+      throw isChunkLoadFailure(error) ? new DialogLoadError(error) : error
     },
   )
 }
@@ -42,8 +57,9 @@ interface LazyDialogState<C extends AnyComponent> {
 /**
  * A lazily loaded dialog that survives a failed download. The dialogs load while the page
  * loads; a failure then renders nothing and leaves the page alone. Opening the dialog later
- * downloads the code again, and a failure while it is open calls onLoadError. Any other
- * error goes on to the page's own error screen.
+ * downloads the code again, and a failure while it is open calls onLoadError. Only a failed
+ * download is a DialogLoadError. Any other error, including a dialog module that throws while
+ * it loads, goes on to the page's own error screen, whether the dialog is open or not.
  */
 export class LazyDialog<C extends AnyComponent> extends React.Component<LazyDialogProps<C>, LazyDialogState<C>> {
   constructor(props: LazyDialogProps<C>) {
