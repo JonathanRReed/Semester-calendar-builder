@@ -337,6 +337,18 @@ test("a numbered label on a later meeting is not a room", () => {
   }
 })
 
+test("a label with a long or lettered number next to a room is still not the room", () => {
+  for (const [tail, room] of [["Group 101 Hall 201", "Hall 201"], ["Group 2B Hall 201", "Hall 201"], ["Hall 201 Section 001", "Hall 201"], ["Group 2 Lab 201", "Lab 201"], ["Lab 1 Hall 201", "Hall 201"], ["LEC 001 SCI 120", "SCI 120"]] as const) {
+    const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", room]], tail)
+  }
+  // On its own such a label leaves the meeting where the first one is.
+  for (const label of ["Group 101", "Group 2B", "LEC 001"]) {
+    const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Hall 110\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
+    assert.deepEqual(rows.map((row) => row.location), ["Hall 110", "Hall 110"], label)
+  }
+})
+
 test("a room whose name is also a label word is still a room", () => {
   // "Lab 201" and "Lab 12B" are rooms. Only a short plain number, as in "Lab 1", is a label.
   for (const room of ["Lab 201", "Lab 12B", "Lab 2.410", "Block 301", "Unit 105"]) {
