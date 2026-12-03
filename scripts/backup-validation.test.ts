@@ -186,7 +186,7 @@ test("a supplied collection that is not a list is refused, even when it is null"
   ]) {
     const checked = parseJSONBackupDetailed(JSON.stringify(input))
     assert.equal(checked.ok, false, JSON.stringify(input))
-    if (!checked.ok) assert.match(checked.reasons[0]!, /must be a list/)
+    if (!checked.ok) assert.deepEqual(checked.reasons, ["That file isn't a schedule backup."])
   }
 })
 
@@ -202,7 +202,7 @@ test("a second item with the same id is reported and not counted", () => {
   if (!checked.ok) return
   assert.deepEqual(checked.courses.map(c => c.title), [base.title])
   assert.equal(checked.dropped.length, 1)
-  assert.equal(checked.dropped[0]!.message, 'Course 2 ("Different class"): another item in this file already uses the id "one".')
+  assert.equal(checked.dropped[0]!.message, 'Course 2 ("Different class"): another item in this file already uses the ID "one".')
   // Ids are unique across collections too.
   const cross = parseJSONBackupDetailed(JSON.stringify({ ...doc, studyBlocks: [{ ...blocks[0], id: "one" }] }))
   assert.ok(cross.ok && cross.dropped.length === 1 && cross.studyBlocks.length === 0)

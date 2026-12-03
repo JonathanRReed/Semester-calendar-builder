@@ -26,6 +26,17 @@ import type { StoredSchedule } from "@/lib/schedule-utils"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent, SemesterDates } from "@/types/schedule"
 
+/** Short summary lines under a toast title, one per reason. */
+function ToastLines({ lines }: { lines: string[] }) {
+  return (
+    <span className="flex flex-col gap-0.5">
+      {lines.map((line) => (
+        <span key={line}>{line}</span>
+      ))}
+    </span>
+  )
+}
+
 interface DataManagementProps {
   onDataUpdate: (data: { courses: CourseEvent[]; studyBlocks: StudyBlock[]; importantDates: ImportantDate[]; mode?: "append" | "replace" }) => void
   /** Store a checked backup in one write; returns false when storage refused it. */
@@ -79,7 +90,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       if (name.endsWith(".json")) {
         const check = checkBackupFile(content)
         if (!check.ok) {
-          toast.error(check.reason, check.details.length > 0 ? { description: listReasons(check.details) } : undefined)
+          toast.error(check.reason, check.lines.length > 0 ? { description: <ToastLines lines={check.lines} /> } : undefined)
           return
         }
         if (!onRestoreBackup(check.schedule)) {
@@ -92,7 +103,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         const undo = onUndo ? { action: { label: "Undo", onClick: onUndo } } : {}
         if (check.skipped > 0 || check.needsFix > 0) {
           toast.warning(restoredText, {
-            description: listReasons([...check.reasons, ...check.fixReasons]),
+            description: <ToastLines lines={check.lines} />,
             ...undo,
           })
         } else {

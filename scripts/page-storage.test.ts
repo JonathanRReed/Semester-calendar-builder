@@ -158,3 +158,56 @@ test("a restore is one write: a full storage changes neither the events nor the 
   assert.deepEqual(stored.courses.map((c) => c.id), ["c2"])
   assert.equal(stored.semesterDates, null)
 })
+
+test("the restore toast is a short summary in plain words, with no stored field names", () => {
+  const base = { courseCode: "", section: "", location: "", type: "inperson", day: "Mon", startCT: "09:00", endCT: "10:00" }
+  const content = JSON.stringify({
+    version: 1,
+    courses: [
+      { ...base, id: "h1", title: "Fine" },
+      { ...base, id: "h2", title: "Wrong types", startCT: 900 },
+      { ...base, id: "h3", title: "Bad day", day: "Funday" },
+      { ...base, id: "h4", title: "Bad time", startCT: "25:99", endCT: "abc" },
+      { ...base, id: "h5", title: "End before start", startCT: "15:00", endCT: "09:00" },
+      { ...base, id: "h6", title: 7 },
+      { ...base, id: "h7", title: "Huge credits", credits: 1e9 },
+      { ...base, id: "h1", title: "Twin" },
+    ],
+    importantDates: [
+      { id: "d1", title: "Not a date", date: "banana", type: "exam" },
+      { id: "d2", title: "Backwards", date: "2026-03-10", endDate: "2026-03-01", type: "break" },
+    ],
+    semesterDates: { startDate: "2026-05-08", endDate: "2026-01-12" },
+  })
+  const result = checkBackupFile(content)
+  assert.ok(result.ok)
+  assert.equal(restoreToastTitle(result, "hostile.json"), "Restored 3 items from hostile.json. Skipped 8. 2 need a fix.")
+  // Every skipped item keeps its own sentence; the toast shows at most three grouped lines.
+  assert.equal(result.reasons.length, 8)
+  assert.deepEqual(result.lines, [
+    "6 items had a day, time or date that couldn't be used: Wrong types, Bad day, Bad time and 3 more.",
+    "2 more couldn't be restored: Twin, course 6.",
+    "2 items were kept but need a fix: End before start, Huge credits.",
+  ])
+  const shown = [...result.lines, ...result.reasons, ...result.fixReasons].join(" ")
+  for (const field of ["startCT", "endCT", '"id"', '"type"', '"courses"', "field"]) assert.ok(!shown.includes(field), field)
+
+  const twins = checkBackupFile(JSON.stringify({ courses: [{ ...base, id: "a", title: "A" }, { ...base, id: "a", title: "B" }, { ...base, id: "a", title: "C" }] }))
+  assert.ok(twins.ok)
+  assert.deepEqual(twins.lines, ["2 items reused an ID already in the file: B, C."])
+})
+
+test("a file that is not a backup gets one sentence", () => {
+  for (const content of ['{"courses":"not an array"}', '{"name":"my-package"}', "[1,2]", '{"courses":null}']) {
+    const result = checkBackupFile(content)
+    assert.ok(!result.ok)
+    assert.equal(result.reason, "That file isn't a schedule backup. Nothing was changed.")
+    assert.deepEqual(result.lines, [])
+  }
+  const cut = checkBackupFile('{"courses":[')
+  assert.ok(!cut.ok && cut.reason === "This file is not valid JSON. It may be cut off or damaged. Nothing was changed.")
+  const unreadable = checkBackupFile('{"courses":[{"nope":true},{"id":"x"}]}')
+  assert.ok(!unreadable.ok)
+  assert.equal(unreadable.reason, "None of the items in this file could be read, so nothing was restored.")
+  assert.deepEqual(unreadable.lines, ["2 items were missing something they need: course 1, course 2."])
+})
