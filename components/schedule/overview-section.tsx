@@ -204,8 +204,8 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
                   {getDateIcon(date.type)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <h3 className="font-medium text-sm text-foreground leading-tight">{date.title}</h3>
                       <p className="text-muted-foreground text-[11px] mt-0.5">
                         {formatDateRange(date.date, date.endDate)}
