@@ -44,6 +44,8 @@ interface SemesterSettingsDialogProps {
     onClose: () => void
     onSave: (dates: SemesterDates) => void
     currentDates: SemesterDates | null
+    /** Put focus back on whatever opened the dialog (it has no DialogTrigger). */
+    onCloseAutoFocus?: (event: Event) => void
 }
 
 export function SemesterSettingsDialog({
@@ -51,6 +53,7 @@ export function SemesterSettingsDialog({
     onClose,
     onSave,
     currentDates,
+    onCloseAutoFocus,
 }: SemesterSettingsDialogProps) {
     const [startDate, setStartDate] = useState(currentDates?.startDate || "")
     const [endDate, setEndDate] = useState(currentDates?.endDate || "")
@@ -81,7 +84,7 @@ export function SemesterSettingsDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-sm">
+            <DialogContent className="max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Calendar className="w-5 h-5" />

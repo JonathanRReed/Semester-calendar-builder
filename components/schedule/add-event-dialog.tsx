@@ -21,6 +21,8 @@ interface AddEventDialogProps {
   onAddMultiple?: (events: Omit<ScheduleEvent, "id">[]) => void
   existingEvents?: ScheduleEvent[]
   prefill?: { day: DayOfWeek; startCT: string; endCT: string } | null
+  /** Put focus back on whatever opened the dialog (it has no DialogTrigger). */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 type EventTypeOption = "study" | "course"
@@ -98,7 +100,7 @@ function DayButton({
   )
 }
 
-export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existingEvents = [], prefill }: AddEventDialogProps) {
+export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existingEvents = [], prefill, onCloseAutoFocus }: AddEventDialogProps) {
   const [eventType, setEventType] = useState<EventTypeOption>("study")
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM)
 
@@ -276,7 +278,7 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
 
   return (
     <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Add New Event</DialogTitle>
           <DialogDescription>

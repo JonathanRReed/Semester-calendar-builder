@@ -106,6 +106,29 @@ export default function SchedulePage() {
   const [semesterDates, setSemesterDates] = useState<{ startDate: string; endDate: string } | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>("week")
 
+  // Add Event and Semester Dates open from page state, not a DialogTrigger, so
+  // remember the control that opened them and give it focus back on close.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const rememberOpener = useCallback(() => {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }, [])
+  const openAddDialog = useCallback(() => {
+    rememberOpener()
+    setIsAddDialogOpen(true)
+  }, [rememberOpener])
+  const openSemesterSettings = useCallback(() => {
+    rememberOpener()
+    setIsSemesterSettingsOpen(true)
+  }, [rememberOpener])
+  const restoreFocus = (event: Event) => {
+    const opener = returnFocusRef.current
+    returnFocusRef.current = null
+    if (opener?.isConnected && opener !== document.body) {
+      event.preventDefault()
+      opener.focus()
+    }
+  }
+
   // Refs for quick actions
   const dataManagementRef = useRef<DataManagementHandle>(null)
   const exportMenuRef = useRef<HTMLButtonElement>(null)
@@ -228,8 +251,8 @@ export default function SchedulePage() {
   // Click an empty grid slot → open Add dialog prefilled with that day + time.
   const handleCreateAt = useCallback((day: string, startCT: string, endCT: string) => {
     setAddPrefill({ day: day as DayOfWeek, startCT, endCT })
-    setIsAddDialogOpen(true)
-  }, [])
+    openAddDialog()
+  }, [openAddDialog])
 
   // Drag an event to a new time (or resize it) on the grid.
   const handleUpdateEventTime = useCallback(
@@ -341,7 +364,7 @@ export default function SchedulePage() {
 
   // Keyboard shortcuts
   useKeyboardShortcuts({
-    onAddEvent: () => setIsAddDialogOpen(true),
+    onAddEvent: () => openAddDialog(),
     onExport: handleExport,
     onShowGuide: () => setIsGuideOpen(true),
     onUndo: handleUndo,
@@ -437,7 +460,7 @@ export default function SchedulePage() {
   const headerPanelClasses = [
     isMenuOpen ? "grid" : "hidden",
     showHeaderPanels ? "sm:grid" : "sm:hidden",
-    "gap-3 sm:gap-4 transition-all duration-300 lg:grid-cols-2",
+    "grid-cols-1 [&>*]:min-w-0 gap-3 sm:gap-4 transition-all duration-300 lg:grid-cols-2",
   ].join(" ")
 
   // NOTE: this branch is what `next build` writes into out/index.html, because
@@ -508,7 +531,7 @@ export default function SchedulePage() {
                 <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-foreground">Semester Calendar Builder</h1>
                   <CreditsDisplay courses={courses} />
-                  <SemesterWeekIndicator dates={semesterDates} onOpenSettings={() => setIsSemesterSettingsOpen(true)} />
+                  <SemesterWeekIndicator dates={semesterDates} onOpenSettings={() => openSemesterSettings()} />
                   <QuickHelp />
                 </div>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">
@@ -596,7 +619,7 @@ export default function SchedulePage() {
                     <span className="xs:hidden">New</span>
                   </Button>
                   <Button
-                    onClick={() => setIsAddDialogOpen(true)}
+                    onClick={() => openAddDialog()}
                     size="sm"
                     className="w-full sm:w-auto"
                     aria-label="Add new event or study block"
@@ -610,7 +633,7 @@ export default function SchedulePage() {
                     events={allEvents}
                     importantDates={importantDates}
                     semester={semesterDates}
-                    onSetupSemester={() => setIsSemesterSettingsOpen(true)}
+                    onSetupSemester={() => openSemesterSettings()}
                   />
                   <Button
                     onClick={() => window.print()}
@@ -630,7 +653,7 @@ export default function SchedulePage() {
                   <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                     Filter Events
                   </span>
-                  <div className="flex flex-nowrap sm:flex-wrap gap-2 sm:gap-3 min-w-max sm:min-w-0 overflow-x-auto sm:overflow-visible pr-1">
+                  <div className="flex flex-wrap gap-2 sm:gap-3 pr-1">
                     {(["all", "inperson", "online", "study", "exam"] as FilterType[]).map((filter) => (
                       <Button
                         key={filter}
@@ -655,7 +678,7 @@ export default function SchedulePage() {
           <div className="lg:col-span-2 space-y-4">
             <OnboardingBanner
               hasEvents={hasEvents}
-              onAddEvent={() => setIsAddDialogOpen(true)}
+              onAddEvent={() => openAddDialog()}
               onManageData={() => dataManagementRef.current?.openMenu()}
               onLoadExample={handleLoadExample}
             />
@@ -678,7 +701,7 @@ export default function SchedulePage() {
 
             <div className="block sm:hidden scale-in">
               <QuickActions
-                onAddEvent={() => setIsAddDialogOpen(true)}
+                onAddEvent={() => openAddDialog()}
                 onExport={() => exportMenuRef.current?.click()}
                 onImport={() => dataManagementRef.current?.triggerFileImport()}
                 onStartNewSchedule={handleStartNewSchedule}
@@ -697,7 +720,7 @@ export default function SchedulePage() {
                       currentView={viewMode}
                       onViewChange={setViewMode}
                       hasSemesterDates={!!semesterDates?.startDate && !!semesterDates?.endDate}
-                      onSetupSemester={() => setIsSemesterSettingsOpen(true)}
+                      onSetupSemester={() => openSemesterSettings()}
                     />
                     {viewMode === "week" && (
                       <SearchFilter events={allEvents} searchTerm={searchTerm} onSearchChange={setSearchTerm} />
@@ -715,7 +738,7 @@ export default function SchedulePage() {
               {/* View content */}
               {!hasEvents ? (
                 <EmptyState
-                  onAddEvent={() => setIsAddDialogOpen(true)}
+                  onAddEvent={() => openAddDialog()}
                   onLoadExample={handleLoadExample}
                 />
               ) : viewMode === "week" ? (
@@ -739,7 +762,7 @@ export default function SchedulePage() {
               ) : (
                 <div className="text-center py-12">
                   <p className="text-muted-foreground mb-4">Set your semester dates to see the semester view</p>
-                  <Button onClick={() => setIsSemesterSettingsOpen(true)}>
+                  <Button onClick={() => openSemesterSettings()}>
                     Set Semester Dates
                   </Button>
                 </div>
@@ -790,7 +813,7 @@ export default function SchedulePage() {
           <aside className="space-y-4 sm:space-y-5 lg:space-y-6">
             <div className="hidden lg:block scale-in">
               <QuickActions
-                onAddEvent={() => setIsAddDialogOpen(true)}
+                onAddEvent={() => openAddDialog()}
                 onExport={() => exportMenuRef.current?.click()}
                 onImport={() => dataManagementRef.current?.triggerFileImport()}
                 onStartNewSchedule={handleStartNewSchedule}
@@ -850,6 +873,7 @@ export default function SchedulePage() {
           onAddMultiple={handleAddMultipleEvents}
           existingEvents={allEvents}
           prefill={addPrefill}
+          onCloseAutoFocus={restoreFocus}
         />
       </Suspense>
 
@@ -858,7 +882,7 @@ export default function SchedulePage() {
           open={isGuideOpen}
           onOpenChange={setIsGuideOpen}
           onLoadExample={handleLoadExample}
-          onAddEvent={() => setIsAddDialogOpen(true)}
+          onAddEvent={() => openAddDialog()}
           onManageData={() => dataManagementRef.current?.openMenu()}
         />
       </Suspense>
@@ -868,6 +892,7 @@ export default function SchedulePage() {
         onClose={() => setIsSemesterSettingsOpen(false)}
         onSave={setSemesterDates}
         currentDates={semesterDates}
+        onCloseAutoFocus={restoreFocus}
       />
 
       <HowItWorks />
