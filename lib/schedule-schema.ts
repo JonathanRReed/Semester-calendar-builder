@@ -192,6 +192,8 @@ export type BackupValidation =
       dropped: DroppedBackupItem[]
       /** Items that were restored but hold a value the page asks the visitor to fix. */
       needsFix: DroppedBackupItem[]
+      /** Items that were restored without a value that could not be used, with nothing left to fix. */
+      repaired: DroppedBackupItem[]
     }
   | {
       ok: false
@@ -252,7 +254,7 @@ interface ItemCheck<T> {
   reasons: Reason[]
   /** What is wrong with an item that is restored anyway. */
   fixes: string[]
-  /** Something left out of a restored item, as a whole sentence after "kept without". */
+  /** Something left out of a restored item, as a phrase after "kept without". */
   without?: string
 }
 
@@ -318,6 +320,10 @@ function validateStudyBlock(raw: unknown): ItemCheck<StudyBlock> {
   return reasons.length ? { reasons, fixes } : { item: block, reasons, fixes }
 }
 
+// An important date cannot be opened for editing, so its fix sentence says how to change it.
+const FIX_BY_EDIT = "Open it to fix."
+const FIX_BY_READDING = "Delete it and add it again to fix."
+
 function validateImportantDate(raw: unknown): ItemCheck<ImportantDate> {
   const parsed = importantDateSchema.safeParse(withoutEmpty(raw, ["endDate", "description", "startTime", "endTime", "location"], ["startTime", "endTime"]))
   if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error), fixes: [] }
@@ -326,9 +332,15 @@ function validateImportantDate(raw: unknown): ItemCheck<ImportantDate> {
   const date = { ...parsed.data } as ImportantDate
   if (!date.id.trim()) reasons.push({ kind: "missing", text: "its ID is empty." })
   if (!isCalendarDate(date.date)) reasons.push({ kind: "date", text: `the date "${date.date}" is not a real calendar date. Use YYYY-MM-DD.` })
+  // The earlier site saved an end date before the start and an end time with no start time.
+  // The date itself is still good, so it is kept without the end it cannot use.
+  const without: string[] = []
   if (date.endDate !== undefined) {
     if (!isCalendarDate(date.endDate)) reasons.push({ kind: "date", text: `the end date "${date.endDate}" is not a real calendar date. Use YYYY-MM-DD.` })
-    else if (isCalendarDate(date.date) && date.endDate < date.date) reasons.push({ kind: "date", text: `the end date ${date.endDate} is before the start date ${date.date}.` })
+    else if (isCalendarDate(date.date) && date.endDate < date.date) {
+      delete date.endDate
+      without.push("its end date, which was before its start")
+    }
   }
   if (date.startTime !== undefined) {
     const start = normalizeClockTime(date.startTime)
@@ -338,8 +350,10 @@ function validateImportantDate(raw: unknown): ItemCheck<ImportantDate> {
   if (date.endTime !== undefined) {
     const end = normalizeClockTime(date.endTime)
     if (!end) reasons.push({ kind: "time", text: `the end time "${date.endTime}" is not a 24-hour time like 10:45.` })
-    else if (date.startTime === undefined) reasons.push({ kind: "time", text: "it has an end time but no start time." })
-    else {
+    else if (date.startTime === undefined) {
+      delete date.endTime
+      without.push("its end time, because it had no start time")
+    } else {
       date.endTime = end
       const start = normalizeClockTime(date.startTime)
       // An end equal to its start was saved by the earlier Add Date form: it means a start time only.
@@ -347,7 +361,7 @@ function validateImportantDate(raw: unknown): ItemCheck<ImportantDate> {
       else if (start && minutesOf(end) < minutesOf(start)) fixes.push(END_NOT_AFTER_START)
     }
   }
-  return reasons.length ? { reasons, fixes } : { item: date, reasons, fixes }
+  return reasons.length ? { reasons, fixes } : { item: date, reasons, fixes, without: without.length ? joinWords(without) : undefined }
 }
 
 function describe(collection: DroppedBackupItem["collection"], index: number, raw: unknown, found: Reason[], text?: string): DroppedBackupItem {
@@ -363,9 +377,9 @@ function describe(collection: DroppedBackupItem["collection"], index: number, ra
 }
 
 /** "kept, but its end time is not after its start. Open it to fix." and the like. */
-function fixSentence(fixes: string[], without?: string): string {
+function fixSentence(fixes: string[], without: string | undefined, howToFix: string): string {
   const parts: string[] = []
-  if (fixes.length) parts.push(`kept, but ${fixes.join(" and ")}. Open it to fix.`)
+  if (fixes.length) parts.push(`kept, but ${fixes.join(" and ")}. ${howToFix}`)
   if (without) parts.push(fixes.length ? `It was kept without ${without}.` : `kept without ${without}.`)
   return parts.join(" ")
 }
@@ -389,6 +403,7 @@ export function validateBackupDocument(data: unknown): BackupValidation {
 
   const dropped: DroppedBackupItem[] = []
   const needsFix: DroppedBackupItem[] = []
+  const repaired: DroppedBackupItem[] = []
   const seenIds = new Set<string>()
   let rawCount = 0
 
@@ -406,7 +421,11 @@ export function validateBackupDocument(data: unknown): BackupValidation {
         dropped.push(describe(collection, index, raw, reasons))
         return
       }
-      if (fixes.length || without) needsFix.push({ ...describe(collection, index, raw, [], fixSentence(fixes, without)), reasons: fixes })
+      if (fixes.length || without) {
+        const note = { ...describe(collection, index, raw, [], fixSentence(fixes, without, collection === "importantDates" ? FIX_BY_READDING : FIX_BY_EDIT)), reasons: fixes }
+        // Only an item that still holds a wrong value needs a fix. One that lost a value is a repair.
+        ;(fixes.length ? needsFix : repaired).push(note)
+      }
       seenIds.add(item.id)
       kept.push(item)
     })
@@ -442,5 +461,5 @@ export function validateBackupDocument(data: unknown): BackupValidation {
       dropped,
     }
   }
-  return { ok: true, courses, studyBlocks, importantDates, semesterDates, dropped, needsFix }
+  return { ok: true, courses, studyBlocks, importantDates, semesterDates, dropped, needsFix, repaired }
 }

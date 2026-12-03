@@ -19,6 +19,9 @@ export type BackupCheck =
       /** Restored items that hold a value an earlier version of the site saved and the visitor should fix. */
       needsFix: number
       fixReasons: string[]
+      /** Restored items that were kept without a value that could not be used. Nothing is left to fix. */
+      repaired: number
+      repairReasons: string[]
       /** At most three plain lines for the toast, grouped by reason. */
       lines: string[]
     }
@@ -50,6 +53,7 @@ export function checkBackupFile(content: string): BackupCheck {
   const restored = schedule.courses.length + schedule.studyBlocks.length + schedule.importantDates.length
   const reasons = checked.dropped.map((item) => item.message)
   const fixReasons = checked.needsFix.map((item) => item.message)
+  const repairReasons = checked.repaired.map((item) => item.message)
   return {
     ok: true,
     schedule,
@@ -58,7 +62,9 @@ export function checkBackupFile(content: string): BackupCheck {
     reasons,
     needsFix: fixReasons.length,
     fixReasons,
-    lines: summaryLines(checked.dropped, checked.needsFix),
+    repaired: repairReasons.length,
+    repairReasons,
+    lines: summaryLines(checked.dropped, checked.needsFix, checked.repaired),
   }
 }
 
@@ -131,7 +137,7 @@ function groupLine(group: Group, items: DroppedBackupItem[]): string {
  * At most three plain lines for the restore toast: skipped items grouped by reason,
  * largest group first, then the items that were kept but need a fix.
  */
-export function summaryLines(dropped: DroppedBackupItem[], needsFix: DroppedBackupItem[]): string[] {
+export function summaryLines(dropped: DroppedBackupItem[], needsFix: DroppedBackupItem[], repaired: DroppedBackupItem[] = []): string[] {
   const groups = new Map<Group, DroppedBackupItem[]>()
   for (const item of dropped) {
     const group = groupOf(item.problems)
@@ -153,6 +159,11 @@ export function summaryLines(dropped: DroppedBackupItem[], needsFix: DroppedBack
   if (needsFix.length > 0) {
     const n = needsFix.length
     lines.push(`${count(n)} ${n === 1 ? "was kept but needs a fix" : "were kept but need a fix"}: ${nameList(needsFix)}.`)
+  }
+  // A repair needs nothing from the visitor, so it is named only when a line is free.
+  if (repaired.length > 0 && lines.length < MAX_LINES) {
+    const n = repaired.length
+    lines.push(`${count(n)} ${n === 1 ? "was" : "were"} kept without a value that couldn't be used: ${nameList(repaired)}.`)
   }
   return lines
 }

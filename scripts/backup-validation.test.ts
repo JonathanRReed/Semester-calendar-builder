@@ -90,15 +90,16 @@ test("each impossible value is reported, and aliases that are safe are normalise
   assert.ok(checked.ok)
   if (!checked.ok) return
   assert.deepEqual(checked.courses.map(c => [c.id, c.day, c.startCT]), [["alias", "Thu", "09:30"]])
-  assert.deepEqual(checked.importantDates.map(d => d.id), ["leap"])
+  assert.deepEqual(checked.importantDates.map(d => d.id), ["backwards", "leap"])
   assert.equal(checked.semesterDates, null)
   assert.deepEqual(checked.needsFix, [])
+  assert.deepEqual(checked.repaired.map(d => d.id), ["backwards"])
   const dropped = checked.dropped.map(d => `${d.collection}:${d.id ?? ""}`)
   assert.deepEqual(dropped, [
     "courses:mo-noon", "courses:wrong-time", "courses:funday", "courses:letter", "courses:nan", "courses:no-time",
     "courses:proto", "courses:proto2",
     "studyBlocks:study",
-    "importantDates:feb30", "importantDates:banana", "importantDates:backwards", "importantDates:not-leap",
+    "importantDates:feb30", "importantDates:banana", "importantDates:not-leap",
     "semesterDates:",
   ])
   for (const item of checked.dropped) assert.ok(item.message.length > 10 && item.reasons.length > 0)
@@ -162,19 +163,51 @@ test("a backup the production site wrote restores every item, and names the ones
 
   const fix = checked.needsFix.map(d => `${d.collection}:${d.id}`)
   assert.deepEqual(fix, [
-    "courses:same", "courses:reversed", "courses:overnight", "courses:negative", "courses:huge", "courses:hard", "courses:easy",
+    "courses:same", "courses:reversed", "courses:overnight", "courses:negative", "courses:huge",
     "studyBlocks:study-same", "importantDates:exam-backwards",
   ])
-  const message = (id: string) => checked.needsFix.find(d => d.id === id)!.message
+  // A difficulty out of range is left out. Nothing is left to fix, so it is a repair.
+  assert.deepEqual(checked.repaired.map(d => `${d.collection}:${d.id}`), ["courses:hard", "courses:easy"])
+  const message = (id: string) => [...checked.needsFix, ...checked.repaired].find(d => d.id === id)!.message
   assert.equal(message("same"), 'Course 1 ("Same start and end"): kept, but its end time is not after its start. Open it to fix.')
   assert.equal(message("negative"), 'Course 4 ("Negative credits"): kept, but its credits of -5 are not between 0 and 30. Open it to fix.')
   assert.equal(message("hard"), 'Course 6 ("Too hard"): kept without its difficulty of 7, which must be a whole number from 0 to 5.')
-  assert.equal(message("exam-backwards"), 'Important date 4 ("Final"): kept, but its end time is not after its start. Open it to fix.')
+  // An important date cannot be opened for editing, only deleted and added again.
+  assert.equal(message("exam-backwards"), 'Important date 4 ("Final"): kept, but its end time is not after its start. Delete it and add it again to fix.')
 
   // The plain parser reports the same items as notes, not as skipped rows.
   const plain = parseJSONBackup(JSON.stringify(legacy))
   assert.deepEqual(plain?.errors, [])
   assert.equal(plain?.notes?.length, 9)
+})
+
+test("an important date the production site saved is kept without the end it cannot use", () => {
+  // The old CSV import kept any end date, and kept an end time when the start time could not be read.
+  const checked = parseJSONBackupDetailed(JSON.stringify({
+    version: 1,
+    importantDates: [
+      { id: "break", title: "Spring Break", type: "break", date: "2027-03-15", endDate: "2027-03-08" },
+      { id: "exam", title: "Midterm", type: "exam", date: "2027-03-02", endTime: "11:00" },
+      { id: "due", title: "Paper due", type: "deadline", date: "2027-03-04", startTime: "", endTime: "23:59" },
+    ],
+  }))
+  assert.ok(checked.ok)
+  if (!checked.ok) return
+  assert.deepEqual(checked.dropped, [])
+  assert.deepEqual(checked.needsFix, [])
+  assert.deepEqual(checked.importantDates, [
+    { id: "break", title: "Spring Break", type: "break", date: "2027-03-15" },
+    { id: "exam", title: "Midterm", type: "exam", date: "2027-03-02" },
+    { id: "due", title: "Paper due", type: "deadline", date: "2027-03-04" },
+  ])
+  assert.deepEqual(checked.repaired.map(d => d.message), [
+    'Important date 1 ("Spring Break"): kept without its end date, which was before its start.',
+    'Important date 2 ("Midterm"): kept without its end time, because it had no start time.',
+    'Important date 3 ("Paper due"): kept without its end time, because it had no start time.',
+  ])
+  assert.deepEqual(parseJSONBackup(JSON.stringify({ importantDates: [{ id: "x", title: "X", type: "exam", date: "2027-03-02", endTime: "11:00" }] }))?.notes, [
+    'Important date 1 ("X"): kept without its end time, because it had no start time.',
+  ])
 })
 
 test("a supplied collection that is not a list is refused, even when it is null", () => {

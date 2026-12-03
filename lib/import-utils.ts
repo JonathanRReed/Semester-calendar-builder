@@ -669,7 +669,9 @@ export function parseJSONBackup(jsonContent: string): ImportResult | null {
     studyBlocks: checked.studyBlocks,
     importantDates: checked.importantDates,
     errors: checked.dropped.map((item) => item.message),
-    ...(checked.needsFix.length ? { notes: checked.needsFix.map((item) => item.message) } : {}),
+    ...(checked.needsFix.length || checked.repaired.length
+      ? { notes: [...checked.needsFix, ...checked.repaired].map((item) => item.message) }
+      : {}),
     semesterDates: checked.semesterDates,
   }
 }

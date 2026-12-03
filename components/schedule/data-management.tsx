@@ -110,7 +110,8 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
             ...undo,
           })
         } else {
-          toast.success(restoredText, undo)
+          // A repair needs nothing from the visitor, so it is a plain success that names it.
+          toast.success(restoredText, check.lines.length > 0 ? { description: <ToastLines lines={check.lines} />, ...undo } : undo)
         }
         return
       }

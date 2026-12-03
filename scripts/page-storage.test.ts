@@ -140,6 +140,20 @@ test("a backup from the production site restores every item and says which ones 
   assert.equal(restoreToastTitle({ ...result, needsFix: 0, skipped: 0 }, "b.json"), "Restored 3 items from b.json")
 })
 
+test("a value left out of a restored item is a repair, not something to fix", () => {
+  const result = checkBackupFile(JSON.stringify({
+    version: 1,
+    courses: [{ ...course, id: "hard", title: "Too hard", difficulty: 7 }],
+    importantDates: [{ id: "brk", title: "Break", type: "break", date: "2026-03-10", endDate: "2026-03-01" }],
+  }))
+  assert.ok(result.ok)
+  assert.equal(result.restored, 2)
+  assert.equal(result.needsFix, 0)
+  assert.equal(result.repaired, 2)
+  assert.equal(restoreToastTitle(result, "backup.json"), "Restored 2 items from backup.json")
+  assert.deepEqual(result.lines, ["2 items were kept without a value that couldn't be used: Too hard, Break."])
+})
+
 test("a restore is one write: a full storage changes neither the events nor the term", () => {
   saveScheduleData([course], [], [], term)
   const before = storage.getItem("schedule-data")
@@ -181,15 +195,17 @@ test("the restore toast is a short summary in plain words, with no stored field 
   })
   const result = checkBackupFile(content)
   assert.ok(result.ok)
-  assert.equal(restoreToastTitle(result, "hostile.json"), "Restored 3 items from hostile.json. Skipped 8. 2 need a fix.")
+  assert.equal(restoreToastTitle(result, "hostile.json"), "Restored 4 items from hostile.json. Skipped 7. 2 need a fix.")
   // Every skipped item keeps its own sentence; the toast shows at most three grouped lines.
-  assert.equal(result.reasons.length, 8)
+  assert.equal(result.reasons.length, 7)
+  assert.equal(result.repaired, 1)
+  assert.deepEqual(result.repairReasons, ['Important date 2 ("Backwards"): kept without its end date, which was before its start.'])
   assert.deepEqual(result.lines, [
-    "6 items had a day, time or date that couldn't be used: Wrong types, Bad day, Bad time and 3 more.",
+    "5 items had a day, time or date that couldn't be used: Wrong types, Bad day, Bad time and 2 more.",
     "2 more couldn't be restored: Twin, course 6.",
     "2 items were kept but need a fix: End before start, Huge credits.",
   ])
-  const shown = [...result.lines, ...result.reasons, ...result.fixReasons].join(" ")
+  const shown = [...result.lines, ...result.reasons, ...result.fixReasons, ...result.repairReasons].join(" ")
   for (const field of ["startCT", "endCT", '"id"', '"type"', '"courses"', "field"]) assert.ok(!shown.includes(field), field)
 
   const twins = checkBackupFile(JSON.stringify({ courses: [{ ...base, id: "a", title: "A" }, { ...base, id: "a", title: "B" }, { ...base, id: "a", title: "C" }] }))
