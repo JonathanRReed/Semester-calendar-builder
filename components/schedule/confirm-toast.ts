@@ -6,9 +6,9 @@ let confirmCount = 0
  * Ask before a change that clears data. The toast stays until the visitor picks
  * an answer, and focus moves to its Cancel button so a keyboard user can reach it:
  * Tab goes on to the confirm button. Focus returns to `returnTo`, or the control
- * that had focus, when it closes.
+ * that had focus, when it closes. Returns the toast's id so the caller can dismiss it.
  */
-export function confirmToast(message: string, confirmLabel: string, onConfirm: () => void, returnTo?: HTMLElement | null) {
+export function confirmToast(message: string, confirmLabel: string, onConfirm: () => void, returnTo?: HTMLElement | null): string | number {
   const opener = returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const marker = `confirm-toast-${++confirmCount}`
   // Move focus out before the toast goes. Sonner may send it to an element it remembered from
@@ -19,7 +19,7 @@ export function confirmToast(message: string, confirmLabel: string, onConfirm: (
     if (document.activeElement !== opener) opener.focus({ preventScroll: true })
   }
 
-  toast.warning(message, {
+  const id = toast.warning(message, {
     duration: Infinity,
     className: marker,
     action: {
@@ -45,4 +45,5 @@ export function confirmToast(message: string, confirmLabel: string, onConfirm: (
     else if (++tries < 30) window.requestAnimationFrame(focusCancel)
   }
   window.requestAnimationFrame(focusCancel)
+  return id
 }

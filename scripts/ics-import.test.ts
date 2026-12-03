@@ -86,7 +86,7 @@ test("an event over several days keeps its span, and an end before the start is 
   // A weekly class has to end on the day it starts.
   const weekly = parseICSToSchedule(calendar(...event("DTSTART:20260302T090000", "DTEND:20260303T100000", "RRULE:FREQ=WEEKLY;BYDAY=MO")))
   assert.deepEqual([weekly.courses.length, weekly.studyBlocks.length], [0, 0])
-  assert.deepEqual(weekly.errors, ['Event 1 ("Break"): it runs past midnight in the file, so it was not imported. Add it with Add Event.'])
+  assert.deepEqual(weekly.errors, ['Event 1 ("Break"): it runs past midnight in the file, so it was not imported. Events must end on the day they start.'])
 })
 
 test("a weekly event that happens once is imported as the dated event it is", () => {

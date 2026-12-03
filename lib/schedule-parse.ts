@@ -207,7 +207,7 @@ export function parseTimeRange(input: string): TimeRangeResult {
   }
 
   if (toMinutes(end) <= toMinutes(start)) {
-    return { ok: false, error: `end time "${end}" is not after start "${start}"` }
+    return { ok: false, error: `end time "${end}" is not after start "${start}". Events must end on the day they start` }
   }
   return { ok: true, start, end }
 }
@@ -334,6 +334,21 @@ const CONTINUATION_RE = /^(?:days?|times?|meeting\s+patterns?|location|room|buil
 const MEETING_LABEL_RE = /^(?:days?|times?|meeting\s+patterns?)\s*:/i
 // A place line is kept as the place, so a room range like "210-215" is never read as a time.
 const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
+// Words that name a part of a course rather than a place, as in "Group 2", "Group 101"
+// or "Week 4". With a number they are never a room. Whole words only: a short code such
+// as "REC 105" or "LEC 2" is as likely a building, so it is read as a room, as it always was.
+const MEETING_NAME_RE = /^(?:group|section|week|part|session|lecture|recitation|discussion|tutorial|module|cohort|team|meeting|day|exam|quiz|test)\s?\d/i
+// "Room: REC 105" on the meeting line names the room outright, whatever the word is.
+// So does "Room Number:" or "Building Code:".
+const ROOM_LABEL_END_RE = /\b(?:room|classroom|rm|location|building|bldg)(?:\s+(?:no\.?|number|nbr|name|code|id))?\s*[:#]?\s*$/i
+// These labels say what the value is, and it is not a room: "Section: LEC 001", "Term: Fall 2026".
+// A label that isn't listed decides nothing, so "Classroom: Hall 201" and a "Time:" left in
+// front of a room once its time is read are judged by the room's own name.
+const OTHER_LABEL_END_RE =
+  /\b(?:section|sec|term|semester|session|component|type|instructor|professor|teacher|platform|course|class|subject|catalog|crn|nbr|number|no|id|code|credits?|units?|status|mode|format|delivery|method|group|part|level|dates?|starts?|ends?|begins|seats|capacity|enrolled|waitlist|grading|notes?|title|name|career|program|college|department|dept)\s*[:#]\s*$/i
+// Words that name either. Only a number of one or two digits makes them a label:
+// "Lab 1" is the first lab, "Lab 201" and "Lab 12B" are rooms.
+const MEETING_OR_PLACE_RE = /^(?:lab|unit|block|class)\s?\d{1,2}$/i
 // Digits that open a time range ("0930-1045", "1300 to 14:15"), so "MWF 0930" is days and a time, not a course code.
 const TIME_RANGE_START_RE = /^\d{3,4}\s*(?:[-–—]|to\b)\s*(?:\d{3,4}|\d{1,2}:\d{2})(?!\d)/i
 
@@ -518,28 +533,39 @@ export function parseSmartText(text: string): SmartParseResult {
       continue
     }
 
-    const type: DetectedCourse["type"] = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`) ? "online" : entry.place ? "inperson" : inherited?.type ?? "inperson"
     residual = residual
       .replace(/\bCRN\s*\d+\b/gi, " ")
       .replace(/\b[ap]\.?m\.?(?=\s|$)/gi, " ")
       .replace(/\s+/g, " ")
       .trim()
 
+    const saysOnline = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`)
     let location = ""
-    if (type === "online") {
+    if (saysOnline) {
       location = "Online"
       residual = residual.replace(/\bonline\b/gi, " ").replace(/\s+/g, " ").trim()
     } else if (entry.place) {
       location = entry.place
     } else {
       // A building word/abbrev followed by a room number, e.g. "Hall 201", "SCI 120", "ECSS 2.410".
+      // On a later meeting a numbered label such as "Group 2" describes the meeting, not a
+      // room, so it can't replace the first meeting's place or make an online class in person.
       const roomMatch = [...residual.matchAll(/\b([A-Z][A-Za-z]+\s?\d{1,4}[A-Za-z]?(?:\.\d+)?|[A-Z]{2,4}\s?\d{1,4}[A-Za-z]?(?:\.\d+)?)(?![\w.])/g)]
-        .find((match) => !/^(?:section|sec)\b/i.test(match[0]))
+        .find((match) => {
+          if (/^(?:section|sec)\b/i.test(match[0])) return false
+          if (!inherited) return true
+          const before = residual.slice(0, match.index)
+          if (ROOM_LABEL_END_RE.test(before)) return true
+          if (OTHER_LABEL_END_RE.test(before)) return false
+          return !MEETING_NAME_RE.test(match[0]) && !MEETING_OR_PLACE_RE.test(match[0])
+        })
       if (roomMatch) {
         location = roomMatch[0].trim()
         residual = residual.replace(roomMatch[0], " ").replace(/\s+/g, " ").trim()
       }
     }
+    // A meeting with its own room is in person, even when an earlier meeting is online.
+    const type: DetectedCourse["type"] = saysOnline ? "online" : location ? "inperson" : inherited?.type ?? "inperson"
     if (!location && inherited) location = inherited.location
 
     let title = inherited

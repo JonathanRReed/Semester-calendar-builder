@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, lazy, Suspense, useCallback, useMemo } from "react"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { Plus, Sparkles, Menu, X, SlidersHorizontal, RotateCcw, Printer, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -15,6 +15,8 @@ import {
 } from "@/lib/schedule-utils"
 import { loadInitialSchedule, uniqueById, writeRestoredSchedule } from "@/lib/schedule-startup"
 import type { StoredSchedule } from "@/lib/schedule-utils"
+// Loaded with the page, so New Schedule downloads its backup without waiting for the export code.
+import { generateJSONBackup } from "@/lib/backup-file"
 import { WeekGrid } from "@/components/schedule/week-grid"
 import { ExportMenu } from "@/components/schedule/export-menu"
 import { OverviewSection } from "@/components/schedule/overview-section"
@@ -36,9 +38,13 @@ import { StatsDashboard } from "@/components/schedule/stats-dashboard"
 import { toast } from "sonner"
 import { confirmToast } from "./confirm-toast"
 
-const EditEventDialog = lazy(() => import("@/components/schedule/edit-event-dialog").then(mod => ({ default: mod.EditEventDialog })))
-const AddEventDialog = lazy(() => import("@/components/schedule/add-event-dialog").then(mod => ({ default: mod.AddEventDialog })))
-const OnboardingGuideDialog = lazy(() => import("@/components/schedule/onboarding-guide-dialog").then(mod => ({ default: mod.OnboardingGuideDialog })))
+import { LazyDialog } from "./lazy-dialog"
+
+// The dialogs load with the page. A failed download leaves the page as it is; opening
+// the dialog tries again, and says so if it fails again.
+const loadEditEventDialog = () => import("@/components/schedule/edit-event-dialog").then(mod => mod.EditEventDialog)
+const loadAddEventDialog = () => import("@/components/schedule/add-event-dialog").then(mod => mod.AddEventDialog)
+const loadOnboardingGuideDialog = () => import("@/components/schedule/onboarding-guide-dialog").then(mod => mod.OnboardingGuideDialog)
 
 
 const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]) => {
@@ -462,15 +468,7 @@ export default function SchedulePage() {
     return true
   }, [captureUndo])
 
-  const startNewSchedule = async () => {
-    // The export code loads on first use; it is fetched before anything is cleared.
-    let generateJSONBackup: typeof import("@/lib/export-utils").generateJSONBackup
-    try {
-      ;({ generateJSONBackup } = await import("@/lib/export-utils"))
-    } catch {
-      toast.error("Couldn't load the backup download, so nothing was cleared. Check your connection and try again.")
-      return
-    }
+  const startNewSchedule = () => {
     // Back up the schedule as it is now, when the visitor confirms, not as it was when the toast opened.
     const current = stateRef.current
     const hadData =
@@ -510,10 +508,10 @@ export default function SchedulePage() {
   const handleStartNewSchedule = () => {
     const hasData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0 || semesterDates !== null
     if (!hasData) {
-      void startNewSchedule()
+      startNewSchedule()
       return
     }
-    confirmToast("Start a new schedule? This clears the current one. A backup file downloads first.", "Start New", () => void startNewSchedule())
+    confirmToast("Start a new schedule? This clears the current one. A backup file downloads first.", "Start New", () => startNewSchedule())
   }
 
   const allEvents = useMemo(() => [...courses, ...studyBlocks], [courses, studyBlocks])
@@ -910,47 +908,76 @@ export default function SchedulePage() {
         </div>
       </main>
 
-      <Suspense fallback={null}>
-        <EditEventDialog
-          event={editingEvent}
-          isOpen={isEditDialogOpen}
-          onClose={() => {
-            setIsEditDialogOpen(false)
-            setEditingEvent(null)
-          }}
-          onSave={handleSaveEvent}
-          onSaveAll={handleSaveAllEvents}
-          onDelete={handleDeleteEvent}
-          onDeleteAll={handleDeleteAllEvents}
-          allEvents={allEvents}
-          onCloseAutoFocus={restoreEditFocus}
-        />
-      </Suspense>
+      <LazyDialog
+        load={loadEditEventDialog}
+        open={isEditDialogOpen}
+        onLoadError={() => {
+          toast.error("Couldn't load the event editor. Check your connection and try again.")
+          setIsEditDialogOpen(false)
+          setEditingEvent(null)
+        }}
+      >
+        {(EditEventDialog) => (
+          <EditEventDialog
+            event={editingEvent}
+            isOpen={isEditDialogOpen}
+            onClose={() => {
+              setIsEditDialogOpen(false)
+              setEditingEvent(null)
+            }}
+            onSave={handleSaveEvent}
+            onSaveAll={handleSaveAllEvents}
+            onDelete={handleDeleteEvent}
+            onDeleteAll={handleDeleteAllEvents}
+            allEvents={allEvents}
+            onCloseAutoFocus={restoreEditFocus}
+          />
+        )}
+      </LazyDialog>
 
-      <Suspense fallback={null}>
-        <AddEventDialog
-          isOpen={isAddDialogOpen}
-          onClose={() => {
-            setIsAddDialogOpen(false)
-            setAddPrefill(null)
-          }}
-          onAdd={handleAddEvent}
-          onAddMultiple={handleAddMultipleEvents}
-          existingEvents={allEvents}
-          prefill={addPrefill}
-          onCloseAutoFocus={restoreFocus}
-        />
-      </Suspense>
+      <LazyDialog
+        load={loadAddEventDialog}
+        open={isAddDialogOpen}
+        onLoadError={() => {
+          toast.error("Couldn't load Add New Event. Check your connection and try again.")
+          setIsAddDialogOpen(false)
+          setAddPrefill(null)
+        }}
+      >
+        {(AddEventDialog) => (
+          <AddEventDialog
+            isOpen={isAddDialogOpen}
+            onClose={() => {
+              setIsAddDialogOpen(false)
+              setAddPrefill(null)
+            }}
+            onAdd={handleAddEvent}
+            onAddMultiple={handleAddMultipleEvents}
+            existingEvents={allEvents}
+            prefill={addPrefill}
+            onCloseAutoFocus={restoreFocus}
+          />
+        )}
+      </LazyDialog>
 
-      <Suspense fallback={null}>
-        <OnboardingGuideDialog
-          open={isGuideOpen}
-          onOpenChange={setIsGuideOpen}
-          onLoadExample={handleLoadExample}
-          onAddEvent={() => openAddDialog()}
-          onManageData={() => dataManagementRef.current?.openMenu()}
-        />
-      </Suspense>
+      <LazyDialog
+        load={loadOnboardingGuideDialog}
+        open={isGuideOpen}
+        onLoadError={() => {
+          toast.error("Couldn't load the getting started guide. Check your connection and try again.")
+          setIsGuideOpen(false)
+        }}
+      >
+        {(OnboardingGuideDialog) => (
+          <OnboardingGuideDialog
+            open={isGuideOpen}
+            onOpenChange={setIsGuideOpen}
+            onLoadExample={handleLoadExample}
+            onAddEvent={() => openAddDialog()}
+            onManageData={() => dataManagementRef.current?.openMenu()}
+          />
+        )}
+      </LazyDialog>
 
       <SemesterSettingsDialog
         isOpen={isSemesterSettingsOpen}

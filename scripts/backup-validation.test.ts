@@ -245,3 +245,16 @@ test("calendar date check", () => {
   for (const ok of ["2026-02-28", "2028-02-29", "2000-02-29", "2026-12-31", "1994-12-31"]) assert.equal(isCalendarDate(ok), true, ok)
   for (const bad of ["2026-02-29", "1900-02-29", "2026-02-30", "2026-04-31", "2026-13-01", "2026-00-10", "2026-1-01", "banana", 7]) assert.equal(isCalendarDate(bad), false, String(bad))
 })
+
+test("New Schedule writes its backup without waiting for the export code to load", async () => {
+  const { readFileSync } = await import("node:fs")
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
+  const page = read("components/schedule/schedule-page.tsx")
+  assert.match(page, /^import \{ generateJSONBackup \} from "@\/lib\/backup-file"$/m)
+  assert.doesNotMatch(page, /import\(\s*["']@\/lib\/export-utils["']\s*\)/)
+  // The writer itself needs nothing from the export code.
+  const imports = [...read("lib/backup-file.ts").matchAll(/^import .* from "(.+)"$/gm)].map(m => m[1])
+  assert.deepEqual(imports, ["@/types/schedule", "./schedule-utils"])
+  const { generateJSONBackup: fromBackupFile } = await import("@/lib/backup-file")
+  assert.equal(fromBackupFile, generateJSONBackup)
+})

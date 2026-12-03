@@ -300,3 +300,103 @@ test("a second meeting with its own room is in person, even when the first is on
   const both = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00")]
   assert.deepEqual(both.map((row) => row.type), ["online", "online"])
 })
+
+test("a second meeting with its room on the same line is in person, even when the first is online", () => {
+  const rows = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 Hall 201")]
+  assert.deepEqual(rows.map((row) => [row.days.join(""), row.type, row.location]), [["MonWed", "online", "Online"], ["Fri", "inperson", "Hall 201"]])
+})
+
+test("a class that runs past midnight is refused with the same reason at every input", async () => {
+  const { timeRangeProblem, optionalTimeRangeProblem } = await import("@/lib/time-range-check")
+  const { parseCSVToSchedule } = await import("@/lib/import-utils")
+  const reason = /Events must end on the day they start\.?$/
+  // Add Event, Edit, Quick Add, Smart Paste rows and exam times on Add Date.
+  assert.match(timeRangeProblem("23:30", "00:30") ?? "", reason)
+  assert.match(optionalTimeRangeProblem("23:30", "00:30") ?? "", reason)
+  // Bulk Format and Smart Paste text.
+  const pipe = parsePipeCourseLine("CS 101 | Night Lab | Sun | 23:30-00:30")
+  assert.ok(!pipe.ok && reason.test(pipe.error), JSON.stringify(pipe))
+  const smart = parseSmartText("CS 101 Night Lab Sun 23:30-00:30")[0]
+  assert.match(smart?.timeIssue ?? "", reason)
+  // CSV.
+  assert.match(parseCSVToSchedule("Type,Title,Day,Start,End\ninperson,Night Lab,Sun,23:30,00:30").errors[0] ?? "", reason)
+})
+
+test("a numbered label on a later meeting is not a room", () => {
+  for (const label of ["Group 2", "Section 3", "Lab 1", "Week 4", "Part 2", "Session 1", "Recitation 5", "Tutorial 3"]) {
+    const online = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
+    assert.deepEqual(online.map((row) => [row.days.join(""), row.type, row.location]), [["MonWed", "online", "Online"], ["Fri", "online", "Online"]], label)
+    const inPerson = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Hall 201\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
+    assert.deepEqual(inPerson.map((row) => [row.type, row.location]), [["inperson", "Hall 201"], ["inperson", "Hall 201"]], label)
+  }
+  // A real room still wins, also next to a label.
+  for (const tail of ["Hall 201", "Group 2 Hall 201", "Hall 201 Group 2", "SCI 120"]) {
+    const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => row.type), ["online", "inperson"], tail)
+    assert.equal(rows[1]!.location, tail === "SCI 120" ? "SCI 120" : "Hall 201", tail)
+  }
+})
+
+test("a label with a long or lettered number next to a room is still not the room", () => {
+  for (const [tail, room] of [["Group 101 Hall 201", "Hall 201"], ["Group 2B Hall 201", "Hall 201"], ["Hall 201 Section 001", "Hall 201"], ["Group 2 Lab 201", "Lab 201"], ["Lab 1 Hall 201", "Hall 201"]] as const) {
+    const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", room]], tail)
+  }
+  // On its own such a label leaves the meeting where the first one is.
+  for (const label of ["Group 101", "Group 2B"]) {
+    const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Hall 110\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
+    assert.deepEqual(rows.map((row) => row.location), ["Hall 110", "Hall 110"], label)
+  }
+})
+
+test("a short building code or a room named outright is still a room on a later meeting", () => {
+  // These were rooms before the label rule and stay rooms: a code such as REC is as likely a building.
+  for (const [tail, room] of [["REC 105", "REC 105"], ["LEC 2", "LEC 2"], ["| Room: REC 105", "REC 105"], ["Room: Lab 1", "Lab 1"], ["Room: Lecture 201", "Lecture 201"], ["Location: Group 2", "Group 2"]] as const) {
+    const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 Hall 110\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["inperson", "Hall 110"], ["inperson", room]], tail)
+  }
+})
+
+test("a value under another label on a later meeting is not a room", () => {
+  // "Section: LEC 001" names a section and "Term" ends in "rm" but is not "Rm". Neither moves an online meeting.
+  for (const tail of ["| Section: LEC 001 | Location: Zoom", "| Term: Session 1 | Location: Zoom", "| Component: LAB 201", "| Type: LEC 2", "| Term: REC 105"]) {
+    const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["online", "Online"]], tail)
+  }
+  // A room named after its own label on the same line still wins.
+  const rows = [...parseSmartText("KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 | Section: LEC 001 | Room: REC 105")]
+  assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", "REC 105"]])
+})
+
+test("a label that says nothing about the value leaves a later meeting's room alone", () => {
+  // "Classroom:" names a room. A "Time:" label stays behind once its time is read. Neither hides the room after it.
+  for (const tail of ["Fri 11:00-12:00 | Classroom: Hall 201", "Fri | Time: 11:00-12:00\tHall 201", "Fri 11:00-12:00 | Venue: Hall 201", "Fri 11:00-12:00 | Where: Hall 201"]) {
+    for (const first of ["Hall 101", "Online"]) {
+      const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 ${first}\nMeeting Patterns: ${tail}`)]
+      assert.deepEqual(rows.map((row) => [row.type, row.location]), [[first === "Online" ? "online" : "inperson", first], ["inperson", "Hall 201"]], `${first} / ${tail}`)
+    }
+  }
+  // "Classroom:" names the room outright, like "Room:".
+  const lab = [...parseSmartText("KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 | Classroom: Lab 1")]
+  assert.deepEqual(lab.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", "Lab 1"]])
+  // "Room Number:" and "Building Code:" are room labels too, though "Number:" and "Code:" alone are not.
+  for (const label of ["Room Number", "Room No", "Building Code", "Bldg Name"]) {
+    const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 | ${label}: REC 105`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", "REC 105"]], label)
+  }
+  // A label that does say what the value is still keeps it from being the room.
+  for (const tail of ["| Term: Fall 2026", "| Platform: REC 105", "| Dates: Aug 25", "| Class Nbr: LEC 2"]) {
+    const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["online", "Online"]], tail)
+  }
+})
+
+test("a room whose name is also a label word is still a room", () => {
+  // "Lab 201" and "Lab 12B" are rooms. Only a short plain number, as in "Lab 1", is a label.
+  for (const room of ["Lab 201", "Lab 12B", "Lab 2.410", "Block 301", "Unit 105"]) {
+    const online = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${room}`)]
+    assert.deepEqual(online.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", room]], room)
+    const inPerson = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Hall 110\nMeeting Patterns: Fri 11:00-12:00 ${room}`)]
+    assert.deepEqual(inPerson.map((row) => row.location), ["Hall 110", room], room)
+  }
+})

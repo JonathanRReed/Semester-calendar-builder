@@ -1,6 +1,7 @@
 import type { CourseEvent, StudyBlock, ImportantDate, DayOfWeek, SemesterDates } from "@/types/schedule"
 import { normalizeDay, parseTime, DAY_ORDER } from "./schedule-parse"
 import { isCalendarDate, validateBackupDocument, type BackupValidation } from "./schedule-schema"
+import { GUARDED_CSV_HEADERS } from "./csv-format"
 
 export interface ImportResult {
   courses: CourseEvent[]
@@ -130,8 +131,14 @@ function parseCSVRows(text: string): { records: CSVRecord[]; error?: string } {
 }
 
 // Spreadsheet apps run a cell that starts with one of these as a formula. The writer
-// puts an apostrophe in front; the reader removes exactly one apostrophe again.
+// puts an apostrophe in front; the reader removes exactly one apostrophe again, but
+// only in a file this app wrote. Elsewhere the apostrophe is part of the text.
 const FORMULA_START = /^'*[=+\-@\t\r]/
+
+/** True when the header row is exactly one this app wrote along with the apostrophe. */
+function writtenWithFormulaGuard(header: string[]): boolean {
+  return GUARDED_CSV_HEADERS.some((row) => row.length === header.length && row.every((name, i) => name === header[i]))
+}
 
 function unprotectCSVCell(value: string): string {
   return value.startsWith("'") && FORMULA_START.test(value) ? value.slice(1) : value
@@ -190,6 +197,9 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
   // A file with a recurrence column says which rows are linked. Only files without
   // one get synthetic groups for rows that describe the same meeting on other days.
   const hasRecurrenceColumn = hasHeader && headers.includes("recurrenceGroupId")
+  // Only this app's own header row marks a file whose formula guard can be removed.
+  // Anyone can add a Recurrence Group column, so that alone is not enough.
+  const unguard = hasHeader && writtenWithFormulaGuard(firstRow)
   const syntheticGroups = new Map<string, string>()
 
   dataRows.forEach(({ cells, recordNumber: rowNum }) => {
@@ -200,7 +210,8 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
         row[h] = ""
         return
       }
-      row[h] = unprotectCSVCell(cell.quoted && FREE_TEXT_FIELDS.has(h) ? cell.value : cell.value.trim())
+      const value = cell.quoted && FREE_TEXT_FIELDS.has(h) ? cell.value : cell.value.trim()
+      row[h] = unguard ? unprotectCSVCell(value) : value
     })
 
     const hasDate = !!row.date
@@ -606,7 +617,7 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
       return
     }
     if (endAt.date > start.date) {
-      result.errors.push(`${name}: ${RUNS_PAST_MIDNIGHT}, so it was not imported. Add it with Add Event.`)
+      result.errors.push(`${name}: ${RUNS_PAST_MIDNIGHT}, so it was not imported. Events must end on the day they start.`)
       return
     }
     if (endAt.date < start.date) {

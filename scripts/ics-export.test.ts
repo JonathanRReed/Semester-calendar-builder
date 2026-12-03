@@ -135,3 +135,64 @@ test("the text summary counts courses once", () => {
   // CS 101, MATH 151, UNIV 1101, ENGL 1302, PSYC 2301, CHEM 1110, HIST 1301. The exam sitting is not a course.
   assert.match(example, /Total Courses: 7\n/)
 })
+
+test("the same class entered one day at a time exports as one weekly series with the same dates", () => {
+  // Decided in #13: unlinked meetings of one class at one time and place share a series.
+  const unlinked = [course({ id: "mon-only" }), course({ id: "wed-only", day: "Wed" })]
+  const exported = events(generateICSFile(unlinked, [], semester))
+  assert.deepEqual(exported.map(e => prop(e, "RRULE")), ["FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20260126T235959"])
+  assert.equal(summarizeIcsExport(unlinked, [], semester).classGroups, 1)
+  // A different time or place is a different series.
+  const apart = [course({ id: "mon-only" }), course({ id: "wed-only", day: "Wed", location: "Lab" })]
+  assert.equal(events(generateICSFile(apart, [], semester)).length, 2)
+})
+
+test("unlinked meetings that differ in an exported detail export as separate series", () => {
+  const byDay = (ics: string) => events(ics).map(e => [prop(e, "RRULE")!.match(/BYDAY=([A-Z,]+)/)![1], prop(e, "DESCRIPTION") ?? "", prop(e, "X-SCB-CREDITS") ?? ""]).sort()
+  // Each meeting keeps its own instructor.
+  const teachers = [course({ id: "mon", instructor: "Dr. Lee" }), course({ id: "wed", day: "Wed", instructor: "Dr. Park" })]
+  assert.deepEqual(byDay(generateICSFile(teachers, [], semester)), [["MO", "Instructor: Dr. Lee", ""], ["WE", "Instructor: Dr. Park", ""]])
+  assert.equal(summarizeIcsExport(teachers, [], semester).classGroups, 2)
+  // And its own credits.
+  const credits = [course({ id: "mon", credits: 3 }), course({ id: "wed", day: "Wed", credits: 1 })]
+  assert.deepEqual(byDay(generateICSFile(credits, [], semester)), [["MO", "", "3"], ["WE", "", "1"]])
+  // Study blocks keep their own notes.
+  const study = (id: string, day: StudyBlock["day"], notes: string): StudyBlock => ({ id, day, title: "Study", type: "study", startCT: "13:00", endCT: "14:00", notes })
+  const blocks = [study("s-mon", "Mon", "Read chapter 1"), study("s-wed", "Wed", "Problem set")]
+  assert.deepEqual(byDay(generateICSFile(blocks, [], semester)), [["MO", "Read chapter 1", ""], ["WE", "Problem set", ""]])
+  assert.equal(summarizeIcsExport(blocks, [], semester).studyGroups, 2)
+  // When every detail agrees they are still one series.
+  const same = [course({ id: "mon", instructor: "Dr. Lee", credits: 3 }), course({ id: "wed", day: "Wed", instructor: "Dr. Lee", credits: 3 })]
+  assert.deepEqual(byDay(generateICSFile(same, [], semester)), [["MO,WE", "Instructor: Dr. Lee", "3"]])
+})
+
+test("a meeting that leaves the instructor or credits blank joins the series that has them", () => {
+  const byDay = (ics: string) => events(ics).map(e => [prop(e, "RRULE")!.match(/BYDAY=([A-Z,]+)/)![1], prop(e, "DESCRIPTION") ?? "", prop(e, "X-SCB-CREDITS") ?? ""]).sort()
+  // The instructor typed on one day only, as in the example semester. The detail is shown
+  // whichever meeting carries it, so the order of the meetings does not matter.
+  const once = [course({ id: "mon" }), course({ id: "wed", day: "Wed", instructor: "Dr. Lee", credits: 3 }), course({ id: "fri", day: "Fri", instructor: "Dr. Lee" })]
+  assert.deepEqual(byDay(generateICSFile(once, [], semester)), [["MO,WE,FR", "Instructor: Dr. Lee", "3"]])
+  assert.equal(summarizeIcsExport(once, [], semester).classGroups, 1)
+  // With two different instructors nobody can say whose class the blank day is, so it stays apart too.
+  const unsure = [course({ id: "mon", instructor: "Dr. Lee" }), course({ id: "wed", day: "Wed" }), course({ id: "fri", day: "Fri", instructor: "Dr. Park" })]
+  assert.deepEqual(byDay(generateICSFile(unsure, [], semester)), [["FR", "Instructor: Dr. Park", ""], ["MO", "Instructor: Dr. Lee", ""], ["WE", "", ""]])
+})
+
+test("zero credits is a value of its own in a calendar export, not a blank", () => {
+  const byDay = (ics: string) => events(ics).map(e => [prop(e, "RRULE")!.match(/BYDAY=([A-Z,]+)/)![1], prop(e, "X-SCB-CREDITS") ?? ""]).sort()
+  // A zero-credit meeting does not take three credits from the other day.
+  const apart = [course({ id: "mon", credits: 0 }), course({ id: "wed", day: "Wed", credits: 3 })]
+  assert.deepEqual(byDay(generateICSFile(apart, [], semester)), [["MO", "0"], ["WE", "3"]])
+  // A meeting with no credits entered still joins the one that has them, zero included.
+  const zero = [course({ id: "mon", credits: 0 }), course({ id: "wed", day: "Wed" })]
+  assert.deepEqual(byDay(generateICSFile(zero, [], semester)), [["MO,WE", "0"]])
+})
+
+test("the example semester exports each class as one series", () => {
+  const ics = generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester)
+  const classes = events(ics).filter(e => prop(e, "X-SCB-TYPE") !== "study")
+  const codes = classes.map(e => `${prop(e, "X-SCB-CODE")}|${prop(e, "SUMMARY")}|${prop(e, "DTSTART")?.slice(-6)}`)
+  assert.equal(new Set(codes).size, codes.length, "no class meeting time is split across two series")
+  // Three of its classes name the instructor on their first meeting only.
+  assert.equal(summarizeIcsExport([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester).classGroups, 9)
+})

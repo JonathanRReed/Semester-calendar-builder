@@ -453,13 +453,14 @@ export function validateBackupDocument(data: unknown): BackupValidation {
     if (reasons.length) dropped.push(describe("semesterDates", 0, rawSemester, reasons))
   }
 
+  // A file where everything it held was skipped would only clear the schedule, so it is refused.
+  // A file that holds nothing at all is an empty schedule on purpose and restores as one.
   const keptCount = courses.length + studyBlocks.length + importantDates.length
-  if (rawCount > 0 && keptCount === 0 && !semesterDates) {
-    return {
-      ok: false,
-      reasons: ["None of the items in this file could be read, so nothing was restored.", ...dropped.map((d) => d.message)],
-      dropped,
-    }
+  if (dropped.length > 0 && keptCount === 0 && !semesterDates) {
+    const first = rawCount > 0
+      ? "None of the items in this file could be read, so nothing was restored."
+      : "Nothing in this file could be used, so nothing was restored."
+    return { ok: false, reasons: [first, ...dropped.map((d) => d.message)], dropped }
   }
   return { ok: true, courses, studyBlocks, importantDates, semesterDates, dropped, needsFix, repaired }
 }
