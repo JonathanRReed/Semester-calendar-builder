@@ -65,6 +65,9 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
     tabIndex: 0,
     onClick,
     onKeyDown: handleKeyDown,
+    "data-event-day": event.day,
+    "data-event-start": event.startCT,
+    "data-event-end": event.endCT,
   }
 
   // Async courses with 00:00 times — compact card, no time slot.
