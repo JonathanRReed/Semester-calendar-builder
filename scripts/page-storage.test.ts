@@ -254,10 +254,10 @@ test("a backup where everything was skipped is refused, and an empty one still r
 test("a backup with items that can't be read asks before it replaces the schedule", () => {
   const partial = checkBackupFile(JSON.stringify({ version: 1, courses: [course, { ...course, id: "c2", day: "Funday" }, { id: 5 }], semesterDates: term }))
   assert.ok(partial.ok)
-  assert.equal(partialRestoreQuestion(partial, "backup.json"), "2 items in backup.json can't be read and will be skipped. Replace your schedule with the rest?")
+  assert.equal(partialRestoreQuestion(partial, "backup.json"), "2 items in backup.json will be skipped. Replace your schedule with the rest?")
   const one = checkBackupFile(JSON.stringify({ version: 1, courses: [course], semesterDates: { startDate: "2026-05-08", endDate: "2026-01-12" } }))
   assert.ok(one.ok)
-  assert.equal(partialRestoreQuestion(one, "b.json"), "1 item in b.json can't be read and will be skipped. Replace your schedule with the rest?")
+  assert.equal(partialRestoreQuestion(one, "b.json"), "1 item in b.json will be skipped. Replace your schedule with the rest?")
   // A backup that reads in full, or only needs fixes or repairs, restores without a second question.
   const full = checkBackupFile(JSON.stringify({ version: 1, courses: [course, { ...course, id: "c3", credits: -5 }], semesterDates: term }))
   assert.ok(full.ok)

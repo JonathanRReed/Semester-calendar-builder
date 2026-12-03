@@ -77,12 +77,12 @@ export function restoreToastTitle(check: { restored: number; skipped: number; ne
 }
 
 /**
- * The question to ask before a backup with items that can't be read replaces the
+ * The question to ask before a backup with items that will be skipped replaces the
  * schedule, or null when every item can be restored.
  */
 export function partialRestoreQuestion(check: { skipped: number }, fileName: string): string | null {
   if (check.skipped === 0) return null
-  return `${count(check.skipped)} in ${fileName} can't be read and will be skipped. Replace your schedule with the rest?`
+  return `${count(check.skipped)} in ${fileName} will be skipped. Replace your schedule with the rest?`
 }
 
 /** The first few reasons as written, then how many more were left out of the toast. */
