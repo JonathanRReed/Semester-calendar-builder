@@ -503,7 +503,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                 })}
                 {rowsNeedingTime > 0 && (
                   <p className="text-xs text-destructive" role="status">
-                    {rowsNeedingTime === 1 ? "1 row needs" : `${rowsNeedingTime} rows need`} a start and end time before importing. Fix
+                    {rowsNeedingTime === 1 ? "1 row needs its" : `${rowsNeedingTime} rows need their`} times fixed before importing. Fix
                     the times or untick the row.
                   </p>
                 )}
