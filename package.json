@@ -14,7 +14,7 @@
     "typecheck": "node scripts/bun-check.mjs",
     "test:bun-check": "node --test scripts/bun-check-regression.mjs",
     "typecheck:tsc": "tsc --noEmit",
-    "test": "bun scripts/verify-export.ts && bun scripts/verify-parse.ts && bun test scripts/structured-data.test.ts scripts/security-headers.test.ts scripts/schedule-regression.test.ts scripts/current-time.test.tsx scripts/storage-regression.test.ts scripts/calendar-boundaries.test.ts scripts/png-export.test.ts",
+    "test": "bun scripts/verify-export.ts && bun scripts/verify-parse.ts && bun test scripts/structured-data.test.ts scripts/security-headers.test.ts scripts/schedule-regression.test.ts scripts/current-time.test.tsx scripts/storage-regression.test.ts scripts/calendar-boundaries.test.ts scripts/png-export.test.ts scripts/page-storage.test.ts",
     "check": "bun run lint:oxc && bun run lint && bun run test:bun-check && bun run typecheck && bun run test",
     "analyze": "ANALYZE=true next build"
   },

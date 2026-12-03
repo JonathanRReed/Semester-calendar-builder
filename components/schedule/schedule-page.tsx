@@ -4,16 +4,17 @@ import { useState, useEffect, useRef, lazy, Suspense, useCallback, useMemo } fro
 import { Plus, Sparkles, Menu, X, SlidersHorizontal, RotateCcw, Printer, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
-import type { CourseEvent, StudyBlock, FilterType, ScheduleEvent, ImportantDate, SemesterDates, DayOfWeek } from "@/types/schedule"
+import type { CourseEvent, StudyBlock, FilterType, ScheduleEvent, ImportantDate, DayOfWeek } from "@/types/schedule"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import {
   saveScheduleData,
   loadScheduleData,
   clearScheduleData,
-  ensureScheduleInitialized,
   resetScheduleData,
   saveLastExportTimestamp,
 } from "@/lib/schedule-utils"
+import { loadInitialSchedule, uniqueById } from "@/lib/schedule-startup"
+import { writeRestoredSchedule } from "@/lib/backup-restore"
 import { generateJSONBackup } from "@/lib/export-utils"
 import type { StoredSchedule } from "@/lib/schedule-utils"
 import { WeekGrid } from "@/components/schedule/week-grid"
@@ -27,7 +28,7 @@ import { BackupReminder } from "@/components/schedule/backup-reminder"
 import { CreditsDisplay } from "@/components/schedule/credits-display"
 import { useKeyboardShortcuts } from "@/components/schedule/keyboard-shortcuts"
 import { EmptyState } from "@/components/schedule/empty-state"
-import { SemesterWeekIndicator, SemesterSettingsDialog, loadSemesterDates, saveSemesterDates } from "@/components/schedule/semester-settings"
+import { SemesterWeekIndicator, SemesterSettingsDialog } from "@/components/schedule/semester-settings"
 import { QuickHelp } from "@/components/schedule/quick-help"
 import { HowItWorks } from "@/components/schedule/how-it-works"
 import { ViewToggle, type ViewMode } from "@/components/schedule/view-toggle"
@@ -40,38 +41,6 @@ const EditEventDialog = lazy(() => import("@/components/schedule/edit-event-dial
 const AddEventDialog = lazy(() => import("@/components/schedule/add-event-dialog").then(mod => ({ default: mod.AddEventDialog })))
 const OnboardingGuideDialog = lazy(() => import("@/components/schedule/onboarding-guide-dialog").then(mod => ({ default: mod.OnboardingGuideDialog })))
 
-
-const canonicalizeById = <T extends { id: string }>(items: T[]) =>
-  JSON.stringify(
-    [...items]
-      .map((item) => ({ ...item }))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-  )
-
-const SEED_COURSE_SIGNATURE = canonicalizeById(SEED_COURSES)
-const SEED_STUDY_SIGNATURE = canonicalizeById(SEED_STUDY_BLOCKS)
-const SEED_DATES_SIGNATURE = canonicalizeById(IMPORTANT_DATES)
-
-const matchesSeedSchedule = (
-  courses: CourseEvent[],
-  studyBlocks: StudyBlock[],
-  importantDates: ImportantDate[],
-) =>
-  canonicalizeById(courses) === SEED_COURSE_SIGNATURE &&
-  canonicalizeById(studyBlocks) === SEED_STUDY_SIGNATURE &&
-  canonicalizeById(importantDates) === SEED_DATES_SIGNATURE
-
-const uniqueById = <T extends { id: string }>(items: T[]) => {
-  const seen = new Set<string>()
-  const result: T[] = []
-  for (const item of items) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id)
-      result.push(item)
-    }
-  }
-  return result
-}
 
 const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]) => {
   if (incoming.length === 0) return existing
@@ -141,55 +110,14 @@ export default function SchedulePage() {
   const dataManagementRef = useRef<DataManagementHandle>(null)
   const exportMenuRef = useRef<HTMLButtonElement>(null)
 
-  // Load data on mount
+  // Load data on mount. Saved arrays come back exactly as written (see loadInitialSchedule).
   useEffect(() => {
-    ensureScheduleInitialized()
-    const {
-      courses: savedCourses,
-      studyBlocks: savedStudyBlocks,
-      importantDates: savedImportantDates,
-    } = loadScheduleData()
-
-    if (matchesSeedSchedule(savedCourses, savedStudyBlocks, savedImportantDates)) {
-      const blank = resetScheduleData()
-      setCourses(blank.courses)
-      setStudyBlocks(blank.studyBlocks)
-      setImportantDates(blank.importantDates)
-      setIsLoaded(true)
-      return
-    }
-
-    if (savedCourses.length === 0 && savedStudyBlocks.length === 0 && savedImportantDates.length === 0) {
-      setCourses([])
-      setStudyBlocks([])
-      setImportantDates([])
-      saveScheduleData([], [], [])
-    } else {
-      const normalizedCourses = uniqueById(savedCourses)
-      const normalizedStudyBlocks = uniqueById(savedStudyBlocks)
-      const hasStoredImportantDates = savedImportantDates.length > 0
-      const normalizedImportantDates = hasStoredImportantDates
-        ? uniqueById(savedImportantDates)
-        : normalizedCourses.length > 0 || normalizedStudyBlocks.length > 0
-          ? IMPORTANT_DATES
-          : []
-
-      setCourses(normalizedCourses)
-      setStudyBlocks(normalizedStudyBlocks)
-      setImportantDates(normalizedImportantDates)
-
-      if (!hasStoredImportantDates && normalizedImportantDates.length > 0) {
-        saveScheduleData(normalizedCourses, normalizedStudyBlocks, normalizedImportantDates)
-      }
-    }
-
+    const saved = loadInitialSchedule()
+    setCourses(saved.courses)
+    setStudyBlocks(saved.studyBlocks)
+    setImportantDates(saved.importantDates)
+    setSemesterDates(saved.semesterDates)
     setIsLoaded(true)
-
-    // Load semester dates
-    const savedDates = loadSemesterDates()
-    if (savedDates) {
-      setSemesterDates(savedDates)
-    }
   }, [])
 
   // Auto-save when data changes (debounced) — surface storage failures instead of losing data silently.
@@ -446,12 +374,20 @@ export default function SchedulePage() {
     toast.success("Example semester loaded. Tweak anything or replace it with your own schedule.")
   }
 
-  const handleSemesterRestore = useCallback((dates: SemesterDates | null) => {
-    saveSemesterDates(dates)
-    setSemesterDates(dates)
-  }, [])
+  // Replace everything with a checked backup. Storage is written first, in one go;
+  // the page changes only when that write succeeded.
+  const handleRestoreBackup = useCallback((restored: StoredSchedule) => {
+    const result = writeRestoredSchedule(restored)
+    if (!result.ok) return false
+    captureUndo()
+    setCourses(restored.courses)
+    setStudyBlocks(restored.studyBlocks)
+    setImportantDates(restored.importantDates)
+    setSemesterDates(restored.semesterDates)
+    return true
+  }, [captureUndo])
 
-  const handleStartNewSchedule = () => {
+  const startNewSchedule = () => {
     captureUndo()
     // Back up whatever the user currently has BEFORE wiping it.
     const hadData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0
@@ -478,7 +414,21 @@ export default function SchedulePage() {
       hadData
         ? "Started a new schedule. A backup of your previous schedule was downloaded."
         : "Started a new schedule.",
+      hadData ? { action: { label: "Undo", onClick: handleUndo } } : undefined,
     )
+  }
+
+  // Same confirmation as Clear All Data: nothing is wiped on a single click.
+  const handleStartNewSchedule = () => {
+    const hasData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0 || semesterDates !== null
+    if (!hasData) {
+      startNewSchedule()
+      return
+    }
+    toast.warning("Start a new schedule? This clears the current one. A backup file downloads first.", {
+      action: { label: "Start New", onClick: startNewSchedule },
+      cancel: { label: "Cancel", onClick: () => {} },
+    })
   }
 
   const allEvents = useMemo(() => [...courses, ...studyBlocks], [courses, studyBlocks])
@@ -607,7 +557,8 @@ export default function SchedulePage() {
                   <DataManagement
                     ref={dataManagementRef}
                     onDataUpdate={handleDataUpdate}
-                    onSemesterRestore={handleSemesterRestore}
+                    onRestoreBackup={handleRestoreBackup}
+                    onUndo={handleUndo}
                     existingEvents={allEvents}
                   />
                   <Button
