@@ -1,0 +1,117 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { generateCSV } from "@/lib/export-utils"
+import { parseCSVToSchedule } from "@/lib/import-utils"
+import type { CourseEvent, ImportantDate, StudyBlock } from "@/types/schedule"
+
+const base: CourseEvent = {
+  id: "one", type: "inperson", day: "Mon", title: '  CJK 漢字, "test"\r\nlab\nline  ', courseCode: "CS 101", section: "02",
+  startCT: "09:30", endCT: "10:45", location: "  Room 2  ", instructor: "Dr. 許", credits: 3.5, difficulty: 4,
+  sentiment: "Good class", recurrenceGroupId: "explicit-group",
+}
+const courses: CourseEvent[] = [
+  base,
+  { ...base, id: "two", day: "Wed" },
+  { ...base, id: "three", title: "Web class", type: "online", startCT: "00:00", endCT: "00:00", location: "", instructor: "", credits: 0, recurrenceGroupId: undefined, difficulty: undefined, sentiment: undefined },
+]
+const blocks: StudyBlock[] = [{ id: "study", day: "Tue", title: " Study ", type: "study", startCT: "13:00", endCT: "14:15", notes: "line one\r\nline two", recurrenceGroupId: "study-group" }]
+const dates: ImportantDate[] = [
+  { id: "d1", title: "Break", type: "break", date: "2027-02-11", endDate: "2027-02-14", location: "Room 1", description: "second floor" },
+  { id: "d2", title: "Exam", type: "exam", date: "2027-02-11", startTime: "12:00", endTime: "13:00" },
+]
+const withoutIds = <T extends { id: string }>(items: T[]) => items.map((item) => {
+  const rest: Partial<T> = { ...item }
+  delete rest.id
+  return rest
+})
+
+test("every event field except the id survives a CSV round trip", () => {
+  const result = parseCSVToSchedule(generateCSV([...courses, ...blocks], dates))
+  assert.deepEqual(result.errors, [])
+  assert.deepEqual(withoutIds(result.courses), withoutIds(courses).map(c => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined))))
+  assert.deepEqual(withoutIds(result.studyBlocks), withoutIds(blocks))
+  assert.deepEqual(withoutIds(result.importantDates), withoutIds(dates))
+})
+
+test("credits keep 3.5 and 0", () => {
+  const result = parseCSVToSchedule(generateCSV(courses))
+  assert.deepEqual(result.courses.map(c => c.credits), [3.5, 3.5, 0])
+})
+
+test("two unlinked rows stay unlinked when the file has a recurrence column", () => {
+  const unlinked = [{ ...base, id: "a", recurrenceGroupId: undefined }, { ...base, id: "b", day: "Wed", recurrenceGroupId: undefined }]
+  const result = parseCSVToSchedule(generateCSV(unlinked))
+  assert.deepEqual(result.courses.map(c => c.recurrenceGroupId), [undefined, undefined])
+  // A hand-made file without the column still links matching rows.
+  const handMade = parseCSVToSchedule("Type,Title,Day,Start,End\ninperson,Bio,Mon,09:00,10:00\ninperson,Bio,Wed,09:00,10:00")
+  assert.ok(handMade.courses[0]?.recurrenceGroupId && handMade.courses[0].recurrenceGroupId === handMade.courses[1]?.recurrenceGroupId)
+})
+
+test("records are joined with CRLF and the reader still accepts LF", () => {
+  const csv = generateCSV([base], dates)
+  assert.equal(csv.split("\r\n")[0], "Type,Title,Course Code,Section,Day,Start Time,End Time,Location,Instructor,Credits,Notes,Date,End Date,Recurrence Group,Difficulty,Sentiment")
+  assert.ok(!/(^|[^\r])\n/.test(csv.replace(/"(?:[^"]|"")*"/g, "")), "no bare LF between records")
+  const lf = parseCSVToSchedule("Type,Title,Day,Start,End\ninperson,A,Mon,09:00,10:00\ninperson,B,Tue,09:00,10:00\n")
+  assert.deepEqual(lf.courses.map(c => c.title), ["A", "B"])
+})
+
+test("cells that a spreadsheet would run as a formula are written as text and read back unchanged", () => {
+  const values = ["=HYPERLINK(\"http://evil.example\",\"x\")", "+SUM(1)", "-1", "@cmd", "\tTabbed", "\rReturn", "'=already", "'quoted on purpose", "plain"]
+  const events = values.map((title, i) => ({ ...base, id: String(i), title, recurrenceGroupId: undefined }))
+  const csv = generateCSV(events)
+  const titleCells = csv.split("\r\n").slice(1).map(line => line.slice("inperson,".length))
+  assert.ok(titleCells[0]!.startsWith(`"'=HYPERLINK(`))
+  assert.ok(titleCells[1]!.startsWith("'+SUM(1),"))
+  assert.ok(titleCells[2]!.startsWith("'-1,"))
+  assert.ok(titleCells[3]!.startsWith("'@cmd,"))
+  assert.ok(titleCells[6]!.startsWith("''=already,"))
+  assert.ok(titleCells[7]!.startsWith("'quoted on purpose,"))
+  assert.ok(titleCells[8]!.startsWith("plain,"))
+  assert.deepEqual(parseCSVToSchedule(csv).courses.map(c => c.title), values)
+  // Other fields too.
+  const fields = generateCSV([{ ...base, courseCode: "+SUM(1)", section: "-1", location: "@cmd", instructor: "=1+1" }])
+  const back = parseCSVToSchedule(fields).courses[0]!
+  assert.deepEqual([back.courseCode, back.section, back.location, back.instructor], ["+SUM(1)", "-1", "@cmd", "=1+1"])
+  assert.ok(!/,[=+\-@]/.test(fields.split("\r\n")[1]!))
+})
+
+test("an unterminated quoted cell is an error that names the record", () => {
+  const corrupt = "Type,Title,Day,Start,End,Location\r\ninperson,First,Mon,09:30,10:45,\"Hall\r\ninperson,Second,Tue,09:30,10:45,SCI 120"
+  const result = parseCSVToSchedule(corrupt)
+  assert.deepEqual(result.courses, [])
+  assert.equal(result.errors.length, 1)
+  assert.match(result.errors[0]!, /^Row 2: a quoted cell starts here and never closes/)
+  // Rows before the broken record still import.
+  const later = parseCSVToSchedule("Type,Title,Day,Start,End,Location\ninperson,Good,Mon,09:30,10:45,Hall\ninperson,Bad,Tue,09:30,10:45,\"Hall")
+  assert.deepEqual(later.courses.map(c => c.title), ["Good"])
+  assert.match(later.errors[0]!, /^Row 3:/)
+})
+
+test("events that end before they start or cross midnight are refused with the reason", () => {
+  const result = parseCSVToSchedule([
+    "Type,Title,Day,Start,End,Date,End Date",
+    "inperson,Night Lab,Sun,23:30,00:30,,",
+    "study,Backwards,Mon,15:00,14:00,,",
+    "inperson,Zero,Mon,10:00,10:00,,",
+    "exam,Overnight exam,,23:30,00:30,2026-03-08,",
+    "break,Feb 30,,,,2026-02-30,",
+    "break,Reversed,,,,2026-03-10,2026-03-03",
+    "inperson,Fine,Mon,09:00,10:00,,",
+  ].join("\n"))
+  assert.deepEqual(result.courses.map(c => c.title), ["Fine"])
+  assert.deepEqual(result.importantDates, [])
+  assert.deepEqual(result.errors, [
+    "Row 2: the end time 00:30 is not after the start time 23:30. Events must end on the day they start.",
+    "Row 3: the end time 14:00 is not after the start time 15:00. Events must end on the day they start.",
+    "Row 4: the end time 10:00 is not after the start time 10:00. Events must end on the day they start.",
+    "Row 5: the end time 00:30 is not after the start time 23:30. Events must end on the day they start.",
+    'Row 6: the date "2026-02-30" is not a real calendar date. Use YYYY-MM-DD.',
+    "Row 7: the end date 2026-03-03 is before the start date 2026-03-10.",
+  ])
+})
+
+test("bad credits and difficulty are reported, not guessed", () => {
+  const result = parseCSVToSchedule("Type,Title,Day,Start,End,Credits,Difficulty\ninperson,A,Mon,09:00,10:00,lots,\ninperson,B,Mon,11:00,12:00,3,9")
+  assert.deepEqual(result.courses, [])
+  assert.equal(result.errors.length, 2)
+})

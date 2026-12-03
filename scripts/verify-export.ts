@@ -8,6 +8,7 @@ import {
   foldLine,
   escapeICS,
 } from "@/lib/export-utils"
+import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import type { CourseEvent, StudyBlock, ImportantDate, SemesterDates } from "@/types/schedule"
 
 let passed = 0
@@ -61,7 +62,7 @@ console.log("ICS export checks:")
 
 // Structural
 assert(ics.startsWith("BEGIN:VCALENDAR"), "starts with BEGIN:VCALENDAR")
-assert(ics.trimEnd().endsWith("END:VCALENDAR"), "ends with END:VCALENDAR")
+assert(ics.endsWith("END:VCALENDAR\r\n"), "ends with END:VCALENDAR and a final CRLF")
 const vevents = (ics.match(/BEGIN:VEVENT/g) || []).length
 assert(vevents === 5, `5 VEVENTs (1 class + 1 study + 3 dates), got ${vevents}`)
 
@@ -99,7 +100,8 @@ assert(ics.includes("\r\n"), "uses CRLF line endings")
 
 // Summary
 const summary = summarizeIcsExport([...mwf, asyncCourse, longStudy], importantDates, semester)
-assert(summary.classGroups === 2, `classGroups=2 (CS + study), got ${summary.classGroups}`)
+assert(summary.classGroups === 1, `classGroups=1 (CS only), got ${summary.classGroups}`)
+assert(summary.studyGroups === 1, `studyGroups=1, got ${summary.studyGroups}`)
 assert(summary.asyncSkipped === 1, `asyncSkipped=1, got ${summary.asyncSkipped}`)
 assert(summary.importantDatesExported === 3, `importantDatesExported=3, got ${summary.importantDatesExported}`)
 assert(summary.breakExclusions >= 1, `breakExclusions>=1, got ${summary.breakExclusions}`)
@@ -154,6 +156,12 @@ const examOnly: CourseEvent[] = [{
 }]
 assert((generateICSFile(examOnly, [], semester).match(/BEGIN:VEVENT/g) || []).length === 0, "undated exam course-event not exported")
 assert(summarizeIcsExport(examOnly, [], semester).examEvents === 1, "skipped exam counted in summary")
+
+console.log("example semester UIDs:")
+const exampleIcs = generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], IMPORTANT_DATES, semester)
+const exampleUids = [...exampleIcs.replace(/\r\n /g, "").matchAll(/^UID:(.*)$/gm)].map((m) => m[1])
+assert(exampleUids.length > 20, `example exports its series and dates, got ${exampleUids.length}`)
+assert(new Set(exampleUids).size === exampleUids.length, `example semester has no duplicate UID (${exampleUids.length - new Set(exampleUids).size} duplicates)`)
 
 console.log(`\n${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)
