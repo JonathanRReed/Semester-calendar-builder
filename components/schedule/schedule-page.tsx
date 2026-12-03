@@ -132,8 +132,10 @@ export default function SchedulePage() {
   const exportMenuRef = useRef<HTMLButtonElement>(null)
 
   // Load data on mount. Saved arrays come back exactly as written (see loadInitialSchedule).
+  const loadedRef = useRef<StoredSchedule | null>(null)
   useEffect(() => {
     const saved = loadInitialSchedule()
+    loadedRef.current = saved
     setCourses(saved.courses)
     setStudyBlocks(saved.studyBlocks)
     setImportantDates(saved.importantDates)
@@ -143,6 +145,19 @@ export default function SchedulePage() {
 
   // Auto-save when data changes (debounced) — surface storage failures instead of losing data silently.
   useEffect(() => {
+    // Nothing to save until something changes after loading.
+    const loaded = loadedRef.current
+    if (
+      loaded &&
+      loaded.courses === courses &&
+      loaded.studyBlocks === studyBlocks &&
+      loaded.importantDates === importantDates &&
+      loaded.semesterDates === semesterDates
+    ) {
+      return
+    }
+    // After the first change every state is saved, including an Undo back to the loaded one.
+    loadedRef.current = null
     if (isLoaded) {
       const timeoutId = setTimeout(() => {
         // Pass semesterDates explicitly so React state is the source of truth (fixes
