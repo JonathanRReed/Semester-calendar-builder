@@ -688,7 +688,7 @@ export default function SchedulePage() {
               />
             </div>
 
-            <div id="schedule-grid" role="region" aria-label="Schedule view" className="relative scale-in">
+            <div id="schedule-grid" role="region" aria-label="Schedule view" className="relative scale-in bg-background">
               {/* View toggle and section header */}
               {hasEvents && (
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-3">

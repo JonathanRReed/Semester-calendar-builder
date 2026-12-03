@@ -13,14 +13,15 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { ScheduleEvent, ImportantDate, SemesterDates } from "@/types/schedule"
 import {
-  downloadICSFile,
+  generateICSFile,
   exportToPNG,
   copyTextSummary,
-  downloadCSV,
+  generateCSV,
   downloadJSONBackup,
   summarizeIcsExport,
   type IcsSummary,
 } from "@/lib/export-utils"
+import { downloadText } from "@/lib/download-text"
 import { saveLastExportTimestamp } from "@/lib/schedule-utils"
 import { ExportReviewDialog } from "./export-review-dialog"
 import { toast } from "sonner"
@@ -39,6 +40,7 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   const [isExporting, setIsExporting] = React.useState(false)
   const [reviewOpen, setReviewOpen] = React.useState(false)
   const [summary, setSummary] = React.useState<IcsSummary | null>(null)
+  const [studySeries, setStudySeries] = React.useState(0)
 
   const trackExport = () => {
     saveLastExportTimestamp()
@@ -64,11 +66,16 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   // Open a review step before generating the calendar file.
   const handleExportICS = () => {
     setSummary(summarizeIcsExport(events, importantDates, semester))
+    // The summary counts study blocks with classes; the file marks each series's type.
+    const ics = generateICSFile(events, importantDates, semester)
+    setStudySeries((ics.match(/^X-SCB-TYPE:study\r?$/gm) ?? []).length)
     setReviewOpen(true)
   }
 
+  // Generated and saved here (not through downloadICSFile / downloadCSV) so each
+  // export shows one success toast.
   const handleConfirmICS = () => {
-    downloadICSFile(events, importantDates, semester)
+    downloadText(generateICSFile(events, importantDates, semester), "semester-schedule.ics", "text/calendar;charset=utf-8")
     trackExport()
     setReviewOpen(false)
     toast.success("Calendar exported as .ics", {
@@ -82,7 +89,7 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   const handleExportCSV = () => {
-    downloadCSV(events, importantDates)
+    downloadText(generateCSV(events, importantDates), "course-schedule.csv", "text/csv;charset=utf-8")
     trackExport()
     toast.success("Schedule exported as CSV", {
       description: "Open in Excel, Google Sheets, or any spreadsheet app",
@@ -157,6 +164,7 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
         open={reviewOpen}
         onOpenChange={setReviewOpen}
         summary={summary}
+        studySeries={studySeries}
         onConfirm={handleConfirmICS}
         onSetupSemester={() => {
           setReviewOpen(false)
