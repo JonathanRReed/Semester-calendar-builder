@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { findDuplicateRows, parseDayList, parseDayListStrict, parsePipeCourseLine, parseSmartText, parseTime, parseTimeRange } from "@/lib/schedule-parse"
+import { findDuplicateRows, normalizeDay, parseDayList, parseDayListStrict, parsePipeCourseLine, parseSmartText, parseTime, parseTimeRange } from "@/lib/schedule-parse"
 
 const bulk = (days: string, time = "09:30-10:45") => parsePipeCourseLine(`CS 101 | Intro | ${days} | ${time}`)
 const smartOne = (line: string) => {
@@ -155,4 +155,60 @@ test("exact duplicate rows in one paste are found", () => {
     { courseCode: "", title: "studio ", days: "MW", startCT: "09:00", endCT: "10:00" },
     { courseCode: "", title: "Studio", days: "Mon, Wed", startCT: "09:00", endCT: "10:30" },
   ]), [1])
+})
+
+test("a weekday is looked up by its own name only", () => {
+  for (const word of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+    assert.equal(normalizeDay(word), null, word)
+    assert.equal(parseDayListStrict(word).ok, false, word)
+  }
+})
+
+test("an ampersand and the other separators Bulk took before still join days", () => {
+  const cases: [string, string[]][] = [
+    ["M & W", ["Mon", "Wed"]], ["Tue & Thu", ["Tue", "Thu"]], ["M&W", ["Mon", "Wed"]], ["Tue&Thu", ["Tue", "Thu"]],
+    ["M/W", ["Mon", "Wed"]], ["M, W", ["Mon", "Wed"]], ["M+W", ["Mon", "Wed"]], ["Tu+Th", ["Tue", "Thu"]],
+    ["Mon and Wed", ["Mon", "Wed"]], ["M W F", ["Mon", "Wed", "Fri"]], ["M;W", ["Mon", "Wed"]], ["MW & F", ["Mon", "Wed", "Fri"]],
+  ]
+  for (const [input, days] of cases) {
+    const line = bulk(input)
+    assert.ok(line.ok, input)
+    if (line.ok) assert.deepEqual(line.days, days, input)
+    assert.deepEqual(parseDayListStrict(input), { ok: true, days }, input)
+  }
+})
+
+test("Smart Paste reads the day expressions Bulk reads", () => {
+  const range = smartOne("BIO 101 Mon - Fri 9:00-10:00")
+  assert.deepEqual(range.days, ["Mon", "Tue", "Wed", "Thu", "Fri"])
+  const compact = smartOne("BIO 101 MTWThF 9:00-10:00")
+  assert.deepEqual([compact.days, compact.title], [["Mon", "Tue", "Wed", "Thu", "Fri"], ""])
+  const piano = smartOne("Piano MWF 0930-1045")
+  assert.deepEqual(
+    [piano.courseCode, piano.title, piano.days, piano.startCT, piano.endCT],
+    ["", "Piano", ["Mon", "Wed", "Fri"], "09:30", "10:45"],
+  )
+  const tr = smartOne("Studio TR 1300-1415")
+  assert.deepEqual([tr.courseCode, tr.title, tr.days, tr.startCT], ["", "Studio", ["Tue", "Thu"], "13:00"])
+  // A real code that happens to be letters like a day still reads as a code.
+  const french = smartOne("FR 101 MWF 9:00-9:50")
+  assert.deepEqual([french.courseCode, french.days], ["FR 101", ["Mon", "Wed", "Fri"]])
+})
+
+test("a second meeting pattern for a course keeps its own days and time", () => {
+  const rows = parseSmartText("ART 100 Seminar MW 09:00-10:00\nMeeting Patterns: Fri 11:00-12:00")
+  assert.deepEqual(rows.unmatched, [])
+  assert.deepEqual(
+    rows.map(r => [r.courseCode, r.title, r.days, r.startCT, r.endCT, r.line]),
+    [["ART 100", "Seminar", ["Mon", "Wed"], "09:00", "10:00", 1], ["ART 100", "Seminar", ["Fri"], "11:00", "12:00", 2]],
+  )
+  // Days and time on separate lines, twice.
+  const split = parseSmartText("CHEM 110 Lecture\nDays: MW\nTime: 9:00-9:50\nDays: F\nTime: 13:00-15:50\nLocation: SCI 120")
+  assert.deepEqual(
+    split.map(r => [r.courseCode, r.days, r.startCT, r.endCT, r.location]),
+    [["CHEM 110", ["Mon", "Wed"], "09:00", "09:50", ""], ["CHEM 110", ["Fri"], "13:00", "15:50", "SCI 120"]],
+  )
+  // A location line after a complete pattern still belongs to it.
+  const one = parseSmartText("ART 100 Seminar MW 09:00-10:00\nLocation: Hall 201")
+  assert.deepEqual(one.map(r => [r.days, r.startCT, r.location]), [[["Mon", "Wed"], "09:00", "Hall 201"]])
 })

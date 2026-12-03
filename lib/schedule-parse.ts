@@ -30,7 +30,7 @@ const COMPACT_ONE: Record<string, DayOfWeek> = {
 /** Normalize a single day token ("Monday", "Mon", "Mo", "M", "R") to a DayOfWeek, or null. */
 export function normalizeDay(input: string): DayOfWeek | null {
   const key = (input || "").trim().toLowerCase().replace(/\./g, "")
-  return DAY_ALIASES[key] ?? null
+  return Object.hasOwn(DAY_ALIASES, key) ? (DAY_ALIASES[key] as DayOfWeek) : null
 }
 
 /** Scan a compact, separator-less string like "TTh" or "MWF" into days. Null if any letter is left over. */
@@ -88,7 +88,7 @@ export type DayListResult =
 export function parseDayListStrict(input: string): DayListResult {
   const text = (input || "").trim().replace(/\s*([-–])\s*/g, "$1")
   if (!text) return { ok: false, error: "no days given. Use days like MWF, TR or Mon,Wed" }
-  const tokens = text.split(/[\s,;/|+]+/).filter(Boolean)
+  const tokens = text.split(/[\s,;/|+&]+/).filter(Boolean)
   const found = new Set<DayOfWeek>()
   for (const token of tokens) {
     if (DAY_FILLER.has(token.toLowerCase())) continue
@@ -324,13 +324,70 @@ const INSTRUCTOR_RE = /\b(?:Dr|Prof|Professor|Mr|Ms|Mrs)\.?\s+[A-Z][a-zA-Z.'-]+(
 // Same day words Bulk accepts, written as standalone tokens (dots removed first).
 const SMART_DAY_RE =
   /^(?:mon|mo|tue|tues|tu|wed|weds|we|thu|thur|thurs|th|fri|fr|sat|sa|sun|su|u|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[mtwrf]{1,5}|tth|tuth|mowefr|[a-z]+[-–][a-z]+)$/i
+// Registrar shorthand written with capitals, such as "MTWThF", "TuTh" or "MoWeFr".
+const CASED_COMPACT_DAYS_RE = /^(?:Mo|Tu|We|Th|Fr|Sa|Su|M|T|W|R|F)+$/
 // "Days:", "Time:", "Meeting Patterns:", "Location:" lines continue the course above them.
 const CONTINUATION_RE = /^(?:days?|times?|meeting\s+patterns?|location|room|building|instructor)\s*:\s*/i
+// Digits that open a time range ("0930-1045", "1300 to 14:15"), so "MWF 0930" is days and a time, not a course code.
+const TIME_RANGE_START_RE = /^\d{3,4}\s*(?:[-–—]|to\b)\s*(?:\d{3,4}|\d{1,2}:\d{2})(?!\d)/i
 
 function isSmartDayToken(token: string): boolean {
   const bare = token.replace(/\./g, "")
-  return !!bare && SMART_DAY_RE.test(bare) && parseDayToken(bare) !== null
+  return !!bare && (SMART_DAY_RE.test(bare) || CASED_COMPACT_DAYS_RE.test(bare)) && parseDayToken(bare) !== null
 }
+
+/** The first course code on a line, skipping day letters followed by a time range. */
+function findCourseCode(line: string): RegExpMatchArray | null {
+  for (const match of line.matchAll(new RegExp(CODE_RE.source, "g"))) {
+    const digitsAt = (match.index ?? 0) + match[0].indexOf(match[2] ?? "")
+    if (isSmartDayToken(match[1] ?? "") && TIME_RANGE_START_RE.test(line.slice(digitsAt))) continue
+    return match
+  }
+  return null
+}
+
+interface MeetingRead {
+  codeMatch: RegExpMatchArray | null
+  time: ReturnType<typeof pickTimeRange>
+  instructor: string
+  days: DayOfWeek[]
+  /** What is left once the code, time, instructor and days are taken out. */
+  residual: string
+}
+
+/** Take the course code (when asked), meeting time, instructor and days out of one line of text. */
+function readMeeting(text: string, withCode: boolean): MeetingRead {
+  // Course code and section, masked out first so "201-02" is never read as a time.
+  const codeMatch = withCode ? findCourseCode(text) : null
+  let residual = codeMatch ? text.replace(codeMatch[0], " ") : text
+
+  const time = pickTimeRange(residual)
+  if (time.span) residual = residual.replace(time.span, " ")
+
+  const instructor = residual.match(INSTRUCTOR_RE)?.[0] ?? ""
+  if (instructor) residual = residual.replace(instructor, " ")
+
+  // "Mon - Fri" is one range, as in Bulk.
+  residual = residual.replace(/([A-Za-z.]+)\s+[-–]\s+([A-Za-z.]+)/g, (whole, from: string, to: string) =>
+    isSmartDayToken(from) && isSmartDayToken(to) ? `${from}-${to}` : whole,
+  )
+
+  // Days: whole tokens only, so words like "Intro" are never read as days.
+  const dayTokens: string[] = []
+  residual = residual
+    .split(/([\s,/]+)/)
+    .map((token) => {
+      if (!/[\s,/]/.test(token) && isSmartDayToken(token)) {
+        dayTokens.push(token.replace(/\./g, ""))
+        return " "
+      }
+      return token
+    })
+    .join("")
+  return { codeMatch, time, instructor, days: parseDayList(dayTokens.join(" ")), residual }
+}
+
+const hasMeetingTime = (read: MeetingRead) => "start" in read.time
 
 function pickTimeRange(text: string): { span: string; start: string; end: string } | { span: string | null; issue: string } {
   let firstStrongIssue: { span: string; issue: string } | null = null
@@ -374,9 +431,12 @@ export function parseSmartText(text: string): SmartParseResult {
   const out: DetectedCourse[] = []
   const unmatched: UnmatchedLine[] = []
 
-  // Join "Days:", "Time:" and "Location:" lines onto the course line above them.
-  const logical: { text: string; lines: { line: number; text: string }[] }[] = []
-  let open: (typeof logical)[number] | null = null
+  // Join "Days:", "Time:" and "Location:" lines onto the course line above them. Once a course
+  // has days and a time, a continuation line with its own days or time is a second meeting
+  // pattern: it becomes its own row for the same course instead of borrowing the first time.
+  type Logical = { text: string; lines: { line: number; text: string }[]; parent?: Logical }
+  const logical: Logical[] = []
+  let open: Logical | null = null
   text.split("\n").forEach((rawLine, index) => {
     const line = rawLine.trim()
     if (!line) {
@@ -384,44 +444,35 @@ export function parseSmartText(text: string): SmartParseResult {
       return
     }
     if (open && CONTINUATION_RE.test(line)) {
-      open.text += ` ${line.replace(CONTINUATION_RE, "")}`
+      const piece = line.replace(CONTINUATION_RE, "")
+      const current = readMeeting(open.text, !open.parent)
+      const next = readMeeting(piece, false)
+      if (current.days.length > 0 && hasMeetingTime(current) && (next.days.length > 0 || next.time.span !== null)) {
+        const pattern: Logical = { text: piece, lines: [{ line: index + 1, text: line }], parent: open.parent ?? open }
+        logical.push(pattern)
+        open = pattern
+        return
+      }
+      open.text += ` ${piece}`
       open.lines.push({ line: index + 1, text: line })
       return
     }
-    const entry = { text: line, lines: [{ line: index + 1, text: line }] }
+    const entry: Logical = { text: line, lines: [{ line: index + 1, text: line }] }
     logical.push(entry)
-    open = CODE_RE.test(line) ? entry : null
+    open = findCourseCode(line) ? entry : null
   })
 
+  const rowFor = new Map<Logical, DetectedCourse>()
   for (const entry of logical) {
     const line = entry.text
-
-    // Course code and section, masked out first so "201-02" is never read as a time.
-    const codeMatch = line.match(CODE_RE)
-    const courseCode = codeMatch ? `${(codeMatch[1] ?? "").toUpperCase()} ${codeMatch[2] ?? ""}`.trim() : ""
-    const section = codeMatch?.[3] ?? codeMatch?.[4] ?? ""
-    let residual = codeMatch ? line.replace(codeMatch[0], " ") : line
-
-    const time = pickTimeRange(residual)
-    if (time.span) residual = residual.replace(time.span, " ")
+    const inherited = entry.parent ? rowFor.get(entry.parent) : undefined
+    const read = readMeeting(line, !entry.parent)
+    const { codeMatch, time, days } = read
+    let residual = read.residual
+    const courseCode = inherited?.courseCode ?? (codeMatch ? `${(codeMatch[1] ?? "").toUpperCase()} ${codeMatch[2] ?? ""}`.trim() : "")
+    const section = inherited?.section ?? codeMatch?.[3] ?? codeMatch?.[4] ?? ""
     const hasTime = "start" in time
-
-    const instructor = residual.match(INSTRUCTOR_RE)?.[0] ?? ""
-    if (instructor) residual = residual.replace(instructor, " ")
-
-    // Days: whole tokens only, so words like "Intro" are never read as days.
-    const dayTokens: string[] = []
-    residual = residual
-      .split(/([\s,/]+)/)
-      .map((token) => {
-        if (!/[\s,/]/.test(token) && isSmartDayToken(token)) {
-          dayTokens.push(token.replace(/\./g, ""))
-          return " "
-        }
-        return token
-      })
-      .join("")
-    const days = parseDayList(dayTokens.join(" "))
+    const instructor = read.instructor || inherited?.instructor || ""
 
     // A row needs a code with days or a time, or days with a time.
     const timeFound = hasTime || time.span !== null
@@ -432,7 +483,7 @@ export function parseSmartText(text: string): SmartParseResult {
       continue
     }
 
-    const type: DetectedCourse["type"] = /\bonline\b/i.test(line) ? "online" : "inperson"
+    const type: DetectedCourse["type"] = /\bonline\b/i.test(line) ? "online" : inherited?.type ?? "inperson"
     residual = residual
       .replace(/\bCRN\s*\d+\b/gi, " ")
       .replace(/\b[ap]\.?m\.?(?=\s|$)/gi, " ")
@@ -452,12 +503,15 @@ export function parseSmartText(text: string): SmartParseResult {
         residual = residual.replace(roomMatch[0], " ").replace(/\s+/g, " ").trim()
       }
     }
+    if (!location && inherited) location = inherited.location
 
-    let title = residual
-      .replace(/\b(in[- ]person|lecture|lab|section|sec)\b/gi, " ")
-      .replace(/[|,;/–—-]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
+    let title = inherited
+      ? inherited.title
+      : residual
+          .replace(/\b(in[- ]person|lecture|lab|section|sec)\b/gi, " ")
+          .replace(/[|,;/–—-]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
     // With a code and nothing else, leave the title empty: the page puts the code in front of it.
     if (!title && !courseCode) title = "Course"
 
@@ -467,7 +521,7 @@ export function parseSmartText(text: string): SmartParseResult {
         ? "high"
         : "medium"
 
-    out.push({
+    const row: DetectedCourse = {
       raw: line,
       line: entry.lines[0]?.line ?? 0,
       courseCode,
@@ -482,7 +536,9 @@ export function parseSmartText(text: string): SmartParseResult {
       confidence,
       needsTime: !hasTime,
       ...(hasTime ? {} : { timeIssue: time.issue }),
-    })
+    }
+    rowFor.set(entry, row)
+    out.push(row)
   }
 
   return Object.assign(out, { unmatched })
