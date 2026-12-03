@@ -456,23 +456,52 @@ function durationMinutes(value: string): number | null {
   return (weeks ?? 0) * 7 * 1440 + (days ?? 0) * 1440 + (hours ?? 0) * 60 + (minutes ?? 0)
 }
 
-/** The clock time the event ends, from DTEND or DURATION; null when the event gives neither. */
-function endTimeOf(start: { time: string | null }, end: { time: string | null } | null, duration: string | undefined): string | null {
-  if (!start.time) return null
-  if (end?.time) return end.time
-  const length = duration === undefined ? null : durationMinutes(duration)
-  if (length === null) return null
-  const endMinutes = (toMinutes(start.time) + length) % 1440
-  return `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`
+/** A YYYY-MM-DD date moved by a number of days. */
+function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number)
+  const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + days))
+  return date.toISOString().slice(0, 10)
 }
 
-/** All-day DTEND is exclusive (the day after). Convert it back to an inclusive end date. */
-function exclusiveEndToInclusive(isoDate: string): string {
-  const [y, m, d] = isoDate.split("-").map(Number)
-  const date = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1)
-  date.setDate(date.getDate() - 1)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+/** The day and clock time a timed event ends, from DTEND or DURATION; null when the event gives neither. */
+function endMomentOf(
+  start: { date: string; time: string | null },
+  end: { date: string; time: string | null } | null,
+  duration: string | undefined,
+): { date: string; time: string } | null {
+  if (!start.time) return null
+  if (end?.time) return { date: end.date, time: end.time }
+  const length = duration === undefined ? null : durationMinutes(duration)
+  if (length === null) return null
+  const total = toMinutes(start.time) + length
+  const minutes = total % 1440
+  return {
+    date: addDays(start.date, Math.floor(total / 1440)),
+    time: `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`,
+  }
 }
+
+/** The last day an all-day event covers. Its DTEND is exclusive, and so is DTSTART plus its DURATION. */
+function allDayLastDay(start: { date: string }, end: { date: string; allDay: boolean } | null, duration: string | undefined): string | null {
+  if (end?.allDay) return addDays(end.date, -1)
+  const length = duration === undefined ? null : durationMinutes(duration)
+  if (length === null || length <= 0) return null
+  return addDays(start.date, Math.ceil(length / 1440) - 1)
+}
+
+/** The day of the last time a weekly rule with COUNT happens. DTSTART is always the first. */
+function lastOccurrence(startDate: string, days: Set<DayOfWeek>, count: number): string | null {
+  if (!Number.isInteger(count) || count < 1 || count > 2000 || days.size === 0) return null
+  let date = startDate
+  for (let seen = 1; seen < count; ) {
+    date = addDays(date, 1)
+    const [y, m, d] = date.split("-").map(Number)
+    if (days.has(JS_DAY[new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).getUTCDay()]!)) seen++
+  }
+  return date
+}
+
+const RUNS_PAST_MIDNIGHT = "it runs past midnight in the file"
 
 /**
  * Read an .ics file. With the planner's term, a weekly event the file stops repeating
@@ -525,16 +554,18 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
       if (description) date.description = description
       if (location) date.location = location
       if (start.allDay) {
-        // All-day DTEND is exclusive (next day); store inclusive end if multi-day.
-        if (end?.allDay && end.date !== start.date) {
-          const inclusiveEnd = exclusiveEndToInclusive(end.date)
-          if (inclusiveEnd !== start.date) date.endDate = inclusiveEnd
-        }
+        // An event over several days keeps its last day. One that ends before it starts keeps its first day only.
+        const lastDay = allDayLastDay(start, end, duration)
+        if (lastDay && lastDay > start.date) date.endDate = lastDay
       } else if (start.time) {
         date.startTime = start.time
-        // An end is kept only when it comes after the start; otherwise the start stands alone.
-        const endTime = endTimeOf(start, end, duration)
-        if (endTime && toMinutes(endTime) > toMinutes(start.time)) date.endTime = endTime
+        // An end is kept only when it comes after the start on the same day; otherwise the start stands alone.
+        const endAt = endMomentOf(start, end, duration)
+        if (endAt && endAt.date > start.date) {
+          addNote(result, `${name}: ${RUNS_PAST_MIDNIGHT}. The planner keeps it to the day it starts.`)
+        } else if (endAt && endAt.date === start.date && toMinutes(endAt.time) > toMinutes(start.time)) {
+          date.endTime = endAt.time
+        }
       }
       result.importantDates.push(date)
       return
@@ -569,11 +600,20 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
       return
     }
     const startCT = start.time
-    const endCT = endTimeOf(start, end, duration)
-    if (!endCT) {
+    const endAt = endMomentOf(start, end, duration)
+    if (!endAt) {
       result.errors.push(`${name}: it repeats weekly but has no end time, so it was not imported. Add it with Add Event.`)
       return
     }
+    if (endAt.date > start.date) {
+      result.errors.push(`${name}: ${RUNS_PAST_MIDNIGHT}, so it was not imported. Add it with Add Event.`)
+      return
+    }
+    if (endAt.date < start.date) {
+      result.errors.push(`${name}: it ends on an earlier day than it starts, so it was not imported.`)
+      return
+    }
+    const endCT = endAt.time
     if (toMinutes(endCT) <= toMinutes(startCT)) {
       result.errors.push(`${name}: its end time ${endCT} is not after its start time ${startCT}, so it was not imported.`)
       return
@@ -582,7 +622,10 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
     const count = ruleParts.get("COUNT")
     const until = ruleParts.get("UNTIL")?.match(/^(\d{4})(\d{2})(\d{2})/)
     const untilDate = until ? `${until[1]}-${until[2]}-${until[3]}` : null
-    if (count) {
+    const stopsOn = untilDate ?? (count ? lastOccurrence(start.date, daySet, Number(count)) : null)
+    if (!semester?.endDate && stopsOn) {
+      addNote(result, `${name}: the file stops repeating it on ${stopsOn}. Set semester dates so the planner stops there too.`)
+    } else if (count) {
       addNote(result, `${name}: the file repeats it ${count} times. The planner repeats it every week of the term.`)
     } else if (untilDate && semester && untilDate < semester.endDate) {
       addNote(result, `${name}: the file repeats it until ${untilDate}. The planner repeats it every week of the term.`)

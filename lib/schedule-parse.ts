@@ -328,6 +328,10 @@ const SMART_DAY_RE =
 const CASED_COMPACT_DAYS_RE = /^(?:Mo|Tu|We|Th|Fr|Sa|Su|M|T|W|R|F)+$/
 // "Days:", "Time:", "Meeting Patterns:", "Location:" lines continue the course above them.
 const CONTINUATION_RE = /^(?:days?|times?|meeting\s+patterns?|location|room|building|instructor)\s*:\s*/i
+// Only these labels open a second meeting pattern by themselves. A "Location:" line never does.
+const MEETING_LABEL_RE = /^(?:days?|times?|meeting\s+patterns?)\s*:/i
+// A place line is kept as the place, so a room range like "210-215" is never read as a time.
+const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
 // Digits that open a time range ("0930-1045", "1300 to 14:15"), so "MWF 0930" is days and a time, not a course code.
 const TIME_RANGE_START_RE = /^\d{3,4}\s*(?:[-–—]|to\b)\s*(?:\d{3,4}|\d{1,2}:\d{2})(?!\d)/i
 
@@ -446,7 +450,8 @@ export function parseSmartText(text: string): SmartParseResult {
   // Join "Days:", "Time:" and "Location:" lines onto the course line above them. Once a course
   // has days and a time, a continuation line with its own days or time is a second meeting
   // pattern: it becomes its own row for the same course instead of borrowing the first time.
-  type Logical = { text: string; lines: { line: number; text: string }[]; parent?: Logical }
+  // That takes a line with both days and a time, or a meeting label such as "Days:".
+  type Logical = { text: string; lines: { line: number; text: string }[]; parent?: Logical; place?: string }
   const logical: Logical[] = []
   let open: Logical | null = null
   text.split("\n").forEach((rawLine, index) => {
@@ -457,9 +462,17 @@ export function parseSmartText(text: string): SmartParseResult {
     }
     if (open && CONTINUATION_RE.test(line)) {
       const piece = line.replace(CONTINUATION_RE, "")
+      if (PLACE_LABEL_RE.test(line) && piece) {
+        open.place = piece
+        open.lines.push({ line: index + 1, text: line })
+        return
+      }
       const current = readMeeting(open.text, !open.parent)
       const next = readMeeting(piece, false)
-      if (current.days.length > 0 && hasMeetingTime(current) && (next.days.length > 0 || next.time.span !== null)) {
+      const nextIsMeeting = MEETING_LABEL_RE.test(line)
+        ? next.days.length > 0 || next.time.span !== null
+        : next.days.length > 0 && next.time.span !== null
+      if (current.days.length > 0 && hasMeetingTime(current) && nextIsMeeting) {
         const pattern: Logical = { text: piece, lines: [{ line: index + 1, text: line }], parent: open.parent ?? open }
         logical.push(pattern)
         open = pattern
@@ -495,7 +508,7 @@ export function parseSmartText(text: string): SmartParseResult {
       continue
     }
 
-    const type: DetectedCourse["type"] = /\bonline\b/i.test(line) ? "online" : inherited?.type ?? "inperson"
+    const type: DetectedCourse["type"] = /\bonline\b/i.test(`${line} ${entry.place ?? ""}`) ? "online" : inherited?.type ?? "inperson"
     residual = residual
       .replace(/\bCRN\s*\d+\b/gi, " ")
       .replace(/\b[ap]\.?m\.?(?=\s|$)/gi, " ")
@@ -506,6 +519,8 @@ export function parseSmartText(text: string): SmartParseResult {
     if (type === "online") {
       location = "Online"
       residual = residual.replace(/\bonline\b/gi, " ").replace(/\s+/g, " ").trim()
+    } else if (entry.place) {
+      location = entry.place
     } else {
       // A building word/abbrev followed by a room number, e.g. "Hall 201", "SCI 120", "ECSS 2.410".
       const roomMatch = [...residual.matchAll(/\b([A-Z][A-Za-z]+\s?\d{1,4}[A-Za-z]?(?:\.\d+)?|[A-Z]{2,4}\s?\d{1,4}[A-Za-z]?(?:\.\d+)?)(?![\w.])/g)]

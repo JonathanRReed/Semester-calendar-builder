@@ -20,7 +20,7 @@ test("a repeat rule the planner cannot show is reported, not imported as a weekl
     assert.match(result.errors[0]!, /^Event 1 \("Three daily classes"\): it repeats as ".*", which is not a weekly class on fixed days/)
   }
   for (const rule of ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE", "RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20260501T235959;WKST=MO"]) {
-    const result = parseICSToSchedule(calendar(...vevent(rule)))
+    const result = parseICSToSchedule(calendar(...vevent(rule)), semester)
     assert.deepEqual(result.errors, [], rule)
     assert.equal(result.notes, undefined, rule)
     assert.ok(result.courses.length > 0, rule)
@@ -28,7 +28,7 @@ test("a repeat rule the planner cannot show is reported, not imported as a weekl
 })
 
 test("a weekly event with a count says the planner repeats it every week of the term", () => {
-  const result = parseICSToSchedule(calendar(...vevent("RRULE:FREQ=WEEKLY;COUNT=10")))
+  const result = parseICSToSchedule(calendar(...vevent("RRULE:FREQ=WEEKLY;COUNT=10")), semester)
   assert.deepEqual(result.errors, [])
   assert.equal(result.courses.length, 1)
   assert.deepEqual(result.notes, [
@@ -46,6 +46,47 @@ test("a weekly event that ends before the term says so", () => {
   // Ending with the term, as the planner's own export does, needs no note.
   const full = parseICSToSchedule(calendar(...vevent("RRULE:FREQ=WEEKLY;UNTIL=20260508T235959")), term)
   assert.equal(full.notes, undefined)
+})
+
+test("with no semester dates, a weekly event the file stops repeating says when", () => {
+  const until = parseICSToSchedule(calendar(...vevent("RRULE:FREQ=WEEKLY;UNTIL=20260320T235959")))
+  assert.equal(until.courses.length, 1)
+  assert.deepEqual(until.notes, [
+    'Event 1 ("Three daily classes"): the file stops repeating it on 2026-03-20. Set semester dates so the planner stops there too.',
+  ])
+  // 2026-03-02 is a Monday: ten Mondays and Wednesdays end on Wednesday 2026-04-01.
+  const count = parseICSToSchedule(calendar(...vevent("RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10")))
+  assert.equal(count.courses.length, 2)
+  assert.deepEqual(count.notes, [
+    'Event 1 ("Three daily classes"): the file stops repeating it on 2026-04-01. Set semester dates so the planner stops there too.',
+  ])
+  assert.equal(parseICSToSchedule(calendar(...vevent("RRULE:FREQ=WEEKLY;BYDAY=MO"))).notes, undefined)
+})
+
+test("an event over several days keeps its span, and an end before the start is never kept", () => {
+  const event = (...props: string[]) => ["BEGIN:VEVENT", "UID:e@test.invalid", ...props, "SUMMARY:Break", "END:VEVENT"]
+  const one = (...props: string[]) => parseICSToSchedule(calendar(...event(...props)))
+  // An all-day DTEND is the day after the last day.
+  const span = (...props: string[]) => one(...props).importantDates.map(d => [d.date, d.endDate, d.startTime, d.endTime])
+  assert.deepEqual(span("DTSTART;VALUE=DATE:20260309", "DTEND;VALUE=DATE:20260314"), [["2026-03-09", "2026-03-13", undefined, undefined]])
+  assert.deepEqual(span("DTSTART;VALUE=DATE:20260309", "DURATION:P3D"), [["2026-03-09", "2026-03-11", undefined, undefined]])
+  assert.deepEqual(span("DTSTART;VALUE=DATE:20260309", "DURATION:P1D"), [["2026-03-09", undefined, undefined, undefined]])
+  assert.deepEqual(span("DTSTART;VALUE=DATE:20260309", "DTEND;VALUE=DATE:20260301"), [["2026-03-09", undefined, undefined, undefined]])
+  // An end on an earlier day is not kept just because its clock time is later.
+  const earlier = one("DTSTART:20260302T090000", "DTEND:20260301T100000")
+  assert.deepEqual(earlier.importantDates.map(d => [d.startTime, "endTime" in d]), [["09:00", false]])
+  assert.equal(earlier.notes, undefined)
+  // A timed event that runs into a later day stays on its first day, and the result says so.
+  for (const end of ["DTEND:20260303T100000", "DTEND:20260302T230000", "DURATION:PT26H"]) {
+    const start = end === "DTEND:20260302T230000" ? "DTSTART:20260301T220000" : "DTSTART:20260302T090000"
+    const result = one(start, end)
+    assert.deepEqual(result.importantDates.map(d => ["endTime" in d, "endDate" in d]), [[false, false]], end)
+    assert.deepEqual(result.notes, ['Event 1 ("Break"): it runs past midnight in the file. The planner keeps it to the day it starts.'], end)
+  }
+  // A weekly class has to end on the day it starts.
+  const weekly = parseICSToSchedule(calendar(...event("DTSTART:20260302T090000", "DTEND:20260303T100000", "RRULE:FREQ=WEEKLY;BYDAY=MO")))
+  assert.deepEqual([weekly.courses.length, weekly.studyBlocks.length], [0, 0])
+  assert.deepEqual(weekly.errors, ['Event 1 ("Break"): it runs past midnight in the file, so it was not imported. Add it with Add Event.'])
 })
 
 test("a weekly event that happens once is imported as the dated event it is", () => {

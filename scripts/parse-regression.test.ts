@@ -213,6 +213,23 @@ test("a second meeting pattern for a course keeps its own days and time", () => 
   assert.deepEqual(one.map(r => [r.days, r.startCT, r.location]), [[["Mon", "Wed"], "09:00", "Hall 201"]])
 })
 
+test("a detail line that is not a meeting never becomes a second meeting pattern", () => {
+  // "210-215" is a room range. Before, it became a second row at 02:10 with no days.
+  const rows = parseSmartText("CS 101 Intro MWF 9:00-9:50\nLocation: Engineering 210-215")
+  assert.deepEqual(rows.unmatched, [])
+  assert.deepEqual(
+    rows.map(r => [r.courseCode, r.title, r.days, r.startCT, r.endCT, r.location]),
+    [["CS 101", "Intro", ["Mon", "Wed", "Fri"], "09:00", "09:50", "Engineering 210-215"]],
+  )
+  // A line with days and a time is still a second pattern, with or without a label.
+  const seminar = parseSmartText("ART 100 Seminar MW 09:00-10:00\nMeeting Patterns: Fri 11:00-12:00")
+  assert.deepEqual(seminar.map(r => [r.days, r.startCT, r.endCT]), [[["Mon", "Wed"], "09:00", "10:00"], [["Fri"], "11:00", "12:00"]])
+  const room = parseSmartText("ART 100 Seminar MW 09:00-10:00\nRoom: Hall 201\nInstructor: Dr. Lee")
+  assert.deepEqual(room.map(r => [r.days, r.startCT, r.location, r.instructor]), [[["Mon", "Wed"], "09:00", "Hall 201", "Dr. Lee"]])
+  const online = parseSmartText("ART 100 Seminar MW 09:00-10:00\nLocation: Online")
+  assert.deepEqual(online.map(r => [r.type, r.location]), [["online", "Online"]])
+})
+
 test("a heading with a season, month or place word before a year is not a course", () => {
   const noCourse = "no course was found on this line. If it is one, add it with Bulk Format or Quick Add."
   for (const heading of ["Fall 2026 class list", "FALL 2026", "Term 2026", "Sept 2026 schedule", "Room 1010", "Hall 1010", "Bldg 2200", "Year 2027", "Week 1000"]) {
