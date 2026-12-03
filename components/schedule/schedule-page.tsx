@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, lazy, Suspense, useCallback, useMemo } from "react"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { Plus, Sparkles, Menu, X, SlidersHorizontal, RotateCcw, Printer, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -36,9 +36,13 @@ import { StatsDashboard } from "@/components/schedule/stats-dashboard"
 import { toast } from "sonner"
 import { confirmToast } from "./confirm-toast"
 
-const EditEventDialog = lazy(() => import("@/components/schedule/edit-event-dialog").then(mod => ({ default: mod.EditEventDialog })))
-const AddEventDialog = lazy(() => import("@/components/schedule/add-event-dialog").then(mod => ({ default: mod.AddEventDialog })))
-const OnboardingGuideDialog = lazy(() => import("@/components/schedule/onboarding-guide-dialog").then(mod => ({ default: mod.OnboardingGuideDialog })))
+import { LazyDialog } from "./lazy-dialog"
+
+// The dialogs load with the page. A failed download leaves the page as it is; opening
+// the dialog tries again, and says so if it fails again.
+const loadEditEventDialog = () => import("@/components/schedule/edit-event-dialog").then(mod => mod.EditEventDialog)
+const loadAddEventDialog = () => import("@/components/schedule/add-event-dialog").then(mod => mod.AddEventDialog)
+const loadOnboardingGuideDialog = () => import("@/components/schedule/onboarding-guide-dialog").then(mod => mod.OnboardingGuideDialog)
 
 
 const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]) => {
@@ -910,47 +914,76 @@ export default function SchedulePage() {
         </div>
       </main>
 
-      <Suspense fallback={null}>
-        <EditEventDialog
-          event={editingEvent}
-          isOpen={isEditDialogOpen}
-          onClose={() => {
-            setIsEditDialogOpen(false)
-            setEditingEvent(null)
-          }}
-          onSave={handleSaveEvent}
-          onSaveAll={handleSaveAllEvents}
-          onDelete={handleDeleteEvent}
-          onDeleteAll={handleDeleteAllEvents}
-          allEvents={allEvents}
-          onCloseAutoFocus={restoreEditFocus}
-        />
-      </Suspense>
+      <LazyDialog
+        load={loadEditEventDialog}
+        open={isEditDialogOpen}
+        onLoadError={() => {
+          toast.error("Couldn't load the event editor. Check your connection and try again.")
+          setIsEditDialogOpen(false)
+          setEditingEvent(null)
+        }}
+      >
+        {(EditEventDialog) => (
+          <EditEventDialog
+            event={editingEvent}
+            isOpen={isEditDialogOpen}
+            onClose={() => {
+              setIsEditDialogOpen(false)
+              setEditingEvent(null)
+            }}
+            onSave={handleSaveEvent}
+            onSaveAll={handleSaveAllEvents}
+            onDelete={handleDeleteEvent}
+            onDeleteAll={handleDeleteAllEvents}
+            allEvents={allEvents}
+            onCloseAutoFocus={restoreEditFocus}
+          />
+        )}
+      </LazyDialog>
 
-      <Suspense fallback={null}>
-        <AddEventDialog
-          isOpen={isAddDialogOpen}
-          onClose={() => {
-            setIsAddDialogOpen(false)
-            setAddPrefill(null)
-          }}
-          onAdd={handleAddEvent}
-          onAddMultiple={handleAddMultipleEvents}
-          existingEvents={allEvents}
-          prefill={addPrefill}
-          onCloseAutoFocus={restoreFocus}
-        />
-      </Suspense>
+      <LazyDialog
+        load={loadAddEventDialog}
+        open={isAddDialogOpen}
+        onLoadError={() => {
+          toast.error("Couldn't load Add New Event. Check your connection and try again.")
+          setIsAddDialogOpen(false)
+          setAddPrefill(null)
+        }}
+      >
+        {(AddEventDialog) => (
+          <AddEventDialog
+            isOpen={isAddDialogOpen}
+            onClose={() => {
+              setIsAddDialogOpen(false)
+              setAddPrefill(null)
+            }}
+            onAdd={handleAddEvent}
+            onAddMultiple={handleAddMultipleEvents}
+            existingEvents={allEvents}
+            prefill={addPrefill}
+            onCloseAutoFocus={restoreFocus}
+          />
+        )}
+      </LazyDialog>
 
-      <Suspense fallback={null}>
-        <OnboardingGuideDialog
-          open={isGuideOpen}
-          onOpenChange={setIsGuideOpen}
-          onLoadExample={handleLoadExample}
-          onAddEvent={() => openAddDialog()}
-          onManageData={() => dataManagementRef.current?.openMenu()}
-        />
-      </Suspense>
+      <LazyDialog
+        load={loadOnboardingGuideDialog}
+        open={isGuideOpen}
+        onLoadError={() => {
+          toast.error("Couldn't load the getting started guide. Check your connection and try again.")
+          setIsGuideOpen(false)
+        }}
+      >
+        {(OnboardingGuideDialog) => (
+          <OnboardingGuideDialog
+            open={isGuideOpen}
+            onOpenChange={setIsGuideOpen}
+            onLoadExample={handleLoadExample}
+            onAddEvent={() => openAddDialog()}
+            onManageData={() => dataManagementRef.current?.openMenu()}
+          />
+        )}
+      </LazyDialog>
 
       <SemesterSettingsDialog
         isOpen={isSemesterSettingsOpen}
