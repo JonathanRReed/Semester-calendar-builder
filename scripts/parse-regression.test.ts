@@ -314,8 +314,8 @@ test("a class that runs past midnight is refused with the same reason at every i
   assert.match(timeRangeProblem("23:30", "00:30") ?? "", reason)
   assert.match(optionalTimeRangeProblem("23:30", "00:30") ?? "", reason)
   // Bulk Format and Smart Paste text.
-  const bulk = parsePipeCourseLine("CS 101 | Night Lab | Sun | 23:30-00:30")
-  assert.ok(!bulk.ok && reason.test(bulk.error), JSON.stringify(bulk))
+  const pipe = parsePipeCourseLine("CS 101 | Night Lab | Sun | 23:30-00:30")
+  assert.ok(!pipe.ok && reason.test(pipe.error), JSON.stringify(pipe))
   const smart = parseSmartText("CS 101 Night Lab Sun 23:30-00:30")[0]
   assert.match(smart?.timeIssue ?? "", reason)
   // CSV.
