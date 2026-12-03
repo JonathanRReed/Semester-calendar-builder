@@ -228,6 +228,29 @@ test("a file that is not a backup gets one sentence", () => {
   assert.deepEqual(unreadable.lines, ["2 items were missing something they need: course 1, course 2."])
 })
 
+test("a backup where everything was skipped is refused, and an empty one still restores", () => {
+  // Empty lists and reversed semester dates: restoring the rest would only clear the schedule.
+  const reversed = { startDate: "2026-05-08", endDate: "2026-01-12" }
+  const nothing = checkBackupFile(JSON.stringify({ version: 1, courses: [], studyBlocks: [], importantDates: [], semesterDates: reversed }))
+  assert.ok(!nothing.ok)
+  assert.equal(nothing.reason, "Nothing in this file could be used, so nothing was restored.")
+  assert.deepEqual(nothing.lines, ["The semester dates were not restored: the end date 2026-01-12 is before the start date 2026-05-08."])
+  const items = checkBackupFile(JSON.stringify({ version: 1, courses: [{ ...course, day: "Funday" }], semesterDates: reversed }))
+  assert.ok(!items.ok)
+  assert.equal(items.reason, "None of the items in this file could be read, so nothing was restored.")
+  // A backup of an empty schedule skips nothing, so it restores as before.
+  for (const empty of [
+    { version: 1, courses: [], studyBlocks: [], importantDates: [], semesterDates: null },
+    { version: 1, courses: [], studyBlocks: [], importantDates: [] },
+  ]) {
+    const result = checkBackupFile(JSON.stringify(empty))
+    assert.ok(result.ok)
+    assert.equal(result.restored, 0)
+    assert.equal(result.skipped, 0)
+    assert.equal(partialRestoreQuestion(result, "empty.json"), null)
+  }
+})
+
 test("a backup with items that can't be read asks before it replaces the schedule", () => {
   const partial = checkBackupFile(JSON.stringify({ version: 1, courses: [course, { ...course, id: "c2", day: "Funday" }, { id: 5 }], semesterDates: term }))
   assert.ok(partial.ok)
