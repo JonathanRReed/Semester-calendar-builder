@@ -125,15 +125,20 @@ function firstOccurrence(from: number, days: Set<DayOfWeek>): number {
 
 // --- grouping ----------------------------------------------------------------
 
-// Meetings that are not linked still export as one weekly series when they are the same
-// class at the same time and place. The calendar dates are the same either way, and it
-// keeps a class entered one day at a time, the example semester and schedules saved
-// before meetings were linked from exporting as one event per weekday.
+// Meetings that are not linked still export as one weekly series when every detail the
+// calendar file shows agrees: type, code, section, title, time, place, credits and the
+// description (instructor or study notes). The calendar dates are the same either way, and
+// it keeps a class entered one day at a time, the example semester and schedules saved
+// before meetings were linked from exporting as one event per weekday. A series shows only
+// its first meeting's details, so meetings that differ in any of them stay apart.
 function groupKey(event: ScheduleEvent): string {
   const code = "courseCode" in event ? event.courseCode : ""
   const section = "courseCode" in event ? event.section : ""
   const location = "location" in event ? event.location : ""
-  const base = event.recurrenceGroupId ? `g:${event.recurrenceGroupId}` : `s:${event.type}|${code}|${section}`
+  const credits = "credits" in event ? event.credits : undefined
+  const base = event.recurrenceGroupId
+    ? `g:${event.recurrenceGroupId}`
+    : `s:${event.type}|${code}|${section}|${JSON.stringify([descriptionFor(event), credits ?? null])}`
   // Include the per-occurrence details so an independently edited/dragged occurrence
   // splits into its own VEVENT instead of inheriting the representative's time/title.
   return `${base}|${event.title}|${event.startCT}|${event.endCT}|${location}`

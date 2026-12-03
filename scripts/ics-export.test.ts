@@ -146,3 +146,22 @@ test("the same class entered one day at a time exports as one weekly series with
   const apart = [course({ id: "mon-only" }), course({ id: "wed-only", day: "Wed", location: "Lab" })]
   assert.equal(events(generateICSFile(apart, [], semester)).length, 2)
 })
+
+test("unlinked meetings that differ in an exported detail export as separate series", () => {
+  const byDay = (ics: string) => events(ics).map(e => [prop(e, "RRULE")!.match(/BYDAY=([A-Z,]+)/)![1], prop(e, "DESCRIPTION") ?? "", prop(e, "X-SCB-CREDITS") ?? ""]).sort()
+  // Each meeting keeps its own instructor.
+  const teachers = [course({ id: "mon", instructor: "Dr. Lee" }), course({ id: "wed", day: "Wed", instructor: "Dr. Park" })]
+  assert.deepEqual(byDay(generateICSFile(teachers, [], semester)), [["MO", "Instructor: Dr. Lee", ""], ["WE", "Instructor: Dr. Park", ""]])
+  assert.equal(summarizeIcsExport(teachers, [], semester).classGroups, 2)
+  // And its own credits.
+  const credits = [course({ id: "mon", credits: 3 }), course({ id: "wed", day: "Wed", credits: 1 })]
+  assert.deepEqual(byDay(generateICSFile(credits, [], semester)), [["MO", "", "3"], ["WE", "", "1"]])
+  // Study blocks keep their own notes.
+  const study = (id: string, day: StudyBlock["day"], notes: string): StudyBlock => ({ id, day, title: "Study", type: "study", startCT: "13:00", endCT: "14:00", notes })
+  const blocks = [study("s-mon", "Mon", "Read chapter 1"), study("s-wed", "Wed", "Problem set")]
+  assert.deepEqual(byDay(generateICSFile(blocks, [], semester)), [["MO", "Read chapter 1", ""], ["WE", "Problem set", ""]])
+  assert.equal(summarizeIcsExport(blocks, [], semester).studyGroups, 2)
+  // When every detail agrees they are still one series.
+  const same = [course({ id: "mon", instructor: "Dr. Lee", credits: 3 }), course({ id: "wed", day: "Wed", instructor: "Dr. Lee", credits: 3 })]
+  assert.deepEqual(byDay(generateICSFile(same, [], semester)), [["MO,WE", "Instructor: Dr. Lee", "3"]])
+})
