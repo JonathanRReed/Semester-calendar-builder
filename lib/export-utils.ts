@@ -125,20 +125,21 @@ function firstOccurrence(from: number, days: Set<DayOfWeek>): number {
 
 // --- grouping ----------------------------------------------------------------
 
-// Meetings that are not linked still export as one weekly series when every detail the
-// calendar file shows agrees: type, code, section, title, time, place, credits and the
-// description (instructor or study notes). The calendar dates are the same either way, and
-// it keeps a class entered one day at a time, the example semester and schedules saved
-// before meetings were linked from exporting as one event per weekday. A series shows only
-// its first meeting's details, so meetings that differ in any of them stay apart.
-function groupKey(event: ScheduleEvent): string {
+// Meetings that are not linked still export as one weekly series when they are the same
+// class at the same time and place. The calendar dates are the same either way, and it
+// keeps a class entered one day at a time, the example semester and schedules saved
+// before meetings were linked from exporting as one event per weekday.
+//
+// A series shows its description (instructor or study notes) and credits once for every
+// meeting in it. So unlinked meetings share a series only while those agree. A meeting
+// that leaves one blank agrees with the others, which is how a class reads when its
+// instructor was typed on the first day only. Two different instructors, notes or credit
+// counts do not agree, and then each meeting keeps its own.
+function looseKey(event: ScheduleEvent): string {
   const code = "courseCode" in event ? event.courseCode : ""
   const section = "courseCode" in event ? event.section : ""
   const location = "location" in event ? event.location : ""
-  const credits = "credits" in event ? event.credits : undefined
-  const base = event.recurrenceGroupId
-    ? `g:${event.recurrenceGroupId}`
-    : `s:${event.type}|${code}|${section}|${JSON.stringify([descriptionFor(event), credits ?? null])}`
+  const base = event.recurrenceGroupId ? `g:${event.recurrenceGroupId}` : `s:${event.type}|${code}|${section}`
   // Include the per-occurrence details so an independently edited/dragged occurrence
   // splits into its own VEVENT instead of inheriting the representative's time/title.
   return `${base}|${event.title}|${event.startCT}|${event.endCT}|${location}`
@@ -148,6 +149,39 @@ function descriptionFor(event: ScheduleEvent): string {
   if (event.type === "study" && "notes" in event && event.notes) return event.notes
   if ("instructor" in event && event.instructor) return `Instructor: ${event.instructor}`
   return ""
+}
+
+function creditsFor(event: ScheduleEvent): string {
+  return "credits" in event && event.credits ? String(event.credits) : ""
+}
+
+/** Groups meetings into the series they export as. Each group lists its meetings in input order. */
+function groupMeetings(events: ScheduleEvent[]): ScheduleEvent[][] {
+  const loose = new Map<string, ScheduleEvent[]>()
+  for (const event of events) {
+    const key = looseKey(event)
+    const members = loose.get(key)
+    if (members) members.push(event)
+    else loose.set(key, [event])
+  }
+  const groups: ScheduleEvent[][] = []
+  for (const members of loose.values()) {
+    const distinct = (read: (event: ScheduleEvent) => string) => new Set(members.map(read).filter(Boolean)).size
+    const linked = !!(members[0] as ScheduleEvent).recurrenceGroupId
+    if (linked || (distinct(descriptionFor) <= 1 && distinct(creditsFor) <= 1)) {
+      groups.push(members)
+      continue
+    }
+    const apart = new Map<string, ScheduleEvent[]>()
+    for (const event of members) {
+      const key = JSON.stringify([descriptionFor(event), creditsFor(event)])
+      const same = apart.get(key)
+      if (same) same.push(event)
+      else apart.set(key, [event])
+    }
+    groups.push(...apart.values())
+  }
+  return groups
 }
 
 // --- summary (used by the review-before-export dialog) -----------------------
@@ -207,29 +241,29 @@ function buildIcs(
   }
 
   // --- recurring classes / study blocks (grouped) ---
-  const groups = new Map<string, ScheduleEvent[]>()
+  const scheduled: ScheduleEvent[] = []
   for (const event of events) {
-    if (isAsync(event)) {
-      summary.asyncSkipped++
-      continue
-    }
-    const key = groupKey(event)
-    const arr = groups.get(key) ?? []
-    arr.push(event)
-    groups.set(key, arr)
+    if (isAsync(event)) summary.asyncSkipped++
+    else scheduled.push(event)
   }
+  const groups = groupMeetings(scheduled)
 
   // Prepare only series that will actually be emitted before choosing identities.
   const series: {
     rep: ScheduleEvent
+    description: string
+    credits: string
     days: Set<DayOfWeek>
     sortedDays: DayOfWeek[]
     start: number
     anchorId: string
     fallbackUid: string
   }[] = []
-  for (const members of groups.values()) {
+  for (const members of groups) {
     const rep = members[0] as ScheduleEvent
+    // Linked meetings show the first one's details, as before. Unlinked ones agree, so take
+    // the detail from whichever meeting has it.
+    const shown = rep.recurrenceGroupId ? [rep] : members
     const days = new Set<DayOfWeek>()
     for (const m of members) {
       const day = m.day as DayOfWeek
@@ -252,6 +286,8 @@ function buildIcs(
 
     series.push({
       rep, days, sortedDays, start,
+      description: shown.map(descriptionFor).find(Boolean) ?? "",
+      credits: shown.map(creditsFor).find(Boolean) ?? "",
       anchorId: members.map((member) => member.id).sort()[0] as string,
       // Built from the persistent event id, so it stays the same across exports and
       // title edits, and two unlinked series never share it.
@@ -304,7 +340,7 @@ function buildIcs(
   }
 
   for (const item of series) {
-    const { rep, days, sortedDays, start } = item
+    const { rep, days, sortedDays, start, description: desc, credits } = item
     // One canonical subgroup keeps the historical identity; only splits get new
     // collision-safe identities. Allocation order is independent of input order.
     const uid = `${seriesUids.get(item)}@semester-calendar-builder`
@@ -316,7 +352,6 @@ function buildIcs(
     const dtend = timedEnd(start, rep.startCT, rep.endCT)
     if (dtend) lines.push(`DTEND:${dtend}`)
     lines.push(`SUMMARY:${escapeICS(rep.title)}`)
-    const desc = descriptionFor(rep)
     if (desc) lines.push(`DESCRIPTION:${escapeICS(desc)}`)
     if ("location" in rep && rep.location) lines.push(`LOCATION:${escapeICS(rep.location)}`)
 
@@ -324,7 +359,7 @@ function buildIcs(
     lines.push(`X-SCB-TYPE:${rep.type}`)
     if ("courseCode" in rep && rep.courseCode) lines.push(`X-SCB-CODE:${escapeICS(rep.courseCode)}`)
     if ("section" in rep && rep.section) lines.push(`X-SCB-SECTION:${escapeICS(rep.section)}`)
-    if ("credits" in rep && rep.credits) lines.push(`X-SCB-CREDITS:${rep.credits}`)
+    if (credits) lines.push(`X-SCB-CREDITS:${credits}`)
 
     // Weekly recurrence across the semester.
     const byday = sortedDays.map((d) => DAY_TO_RRULE[d]).join(",")

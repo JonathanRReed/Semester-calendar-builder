@@ -165,3 +165,24 @@ test("unlinked meetings that differ in an exported detail export as separate ser
   const same = [course({ id: "mon", instructor: "Dr. Lee", credits: 3 }), course({ id: "wed", day: "Wed", instructor: "Dr. Lee", credits: 3 })]
   assert.deepEqual(byDay(generateICSFile(same, [], semester)), [["MO,WE", "Instructor: Dr. Lee", "3"]])
 })
+
+test("a meeting that leaves the instructor or credits blank joins the series that has them", () => {
+  const byDay = (ics: string) => events(ics).map(e => [prop(e, "RRULE")!.match(/BYDAY=([A-Z,]+)/)![1], prop(e, "DESCRIPTION") ?? "", prop(e, "X-SCB-CREDITS") ?? ""]).sort()
+  // The instructor typed on one day only, as in the example semester. The detail is shown
+  // whichever meeting carries it, so the order of the meetings does not matter.
+  const once = [course({ id: "mon" }), course({ id: "wed", day: "Wed", instructor: "Dr. Lee", credits: 3 }), course({ id: "fri", day: "Fri", instructor: "Dr. Lee" })]
+  assert.deepEqual(byDay(generateICSFile(once, [], semester)), [["MO,WE,FR", "Instructor: Dr. Lee", "3"]])
+  assert.equal(summarizeIcsExport(once, [], semester).classGroups, 1)
+  // With two different instructors nobody can say whose class the blank day is, so it stays apart too.
+  const unsure = [course({ id: "mon", instructor: "Dr. Lee" }), course({ id: "wed", day: "Wed" }), course({ id: "fri", day: "Fri", instructor: "Dr. Park" })]
+  assert.deepEqual(byDay(generateICSFile(unsure, [], semester)), [["FR", "Instructor: Dr. Park", ""], ["MO", "Instructor: Dr. Lee", ""], ["WE", "", ""]])
+})
+
+test("the example semester exports each class as one series", () => {
+  const ics = generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester)
+  const classes = events(ics).filter(e => prop(e, "X-SCB-TYPE") !== "study")
+  const codes = classes.map(e => `${prop(e, "X-SCB-CODE")}|${prop(e, "SUMMARY")}|${prop(e, "DTSTART")?.slice(-6)}`)
+  assert.equal(new Set(codes).size, codes.length, "no class meeting time is split across two series")
+  // Three of its classes name the instructor on their first meeting only.
+  assert.equal(summarizeIcsExport([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester).classGroups, 9)
+})
