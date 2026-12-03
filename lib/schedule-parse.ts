@@ -458,7 +458,8 @@ export function parseSmartText(text: string): SmartParseResult {
       .replace(/[|,;/–—-]+/g, " ")
       .replace(/\s+/g, " ")
       .trim()
-    if (!title) title = courseCode || "Course"
+    // With a code and nothing else, leave the title empty: the page puts the code in front of it.
+    if (!title && !courseCode) title = "Course"
 
     const confidence: DetectedCourse["confidence"] = !hasTime
       ? "low"

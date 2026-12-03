@@ -139,6 +139,12 @@ test("Smart Paste keeps the instructor, a clean title, one room and the section 
   assert.deepEqual([engl.courseCode, engl.section, engl.title], ["ENGL 1302", "001", "Academic Writing"])
 })
 
+test("a row with only a code has an empty title, so the code is not repeated", () => {
+  const row = smartOne("BIO 211 Lab MWF 9:00-9:50")
+  assert.deepEqual([row.courseCode, row.title], ["BIO 211", ""])
+  assert.equal(smartOne("MWF 9:00-9:50").title, "Course")
+})
+
 test("exact duplicate rows in one paste are found", () => {
   const line = "CS 101 Intro to Computing MWF 9:30-10:45 AM Hall 201"
   const rows = parseSmartText([line, "MATH 151 Calculus MWF 11:00-11:50", line.replace("CS 101", "cs  101")].join("\n"))
