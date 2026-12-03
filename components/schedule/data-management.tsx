@@ -86,7 +86,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         toast.error("Couldn't load the importer. Check your connection and try again.")
         return
       }
-      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile, listReasons, restoreToastTitle }] = importers
+      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile, listReasons, partialRestoreQuestion, restoreToastTitle }] = importers
 
       // JSON backup → full restore (replace everything, incl. semester dates).
       // Checked first: a file that isn't a usable backup changes nothing.
@@ -96,23 +96,29 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
           toast.error(check.reason, check.lines.length > 0 ? { description: <ToastLines lines={check.lines} /> } : undefined)
           return
         }
-        if (!onRestoreBackup(check.schedule)) {
-          toast.error("Couldn't restore the backup", {
-            description: "Browser storage is full or blocked, so your schedule was not changed.",
-          })
-          return
+        const restore = () => {
+          if (!onRestoreBackup(check.schedule)) {
+            toast.error("Couldn't restore the backup", {
+              description: "Browser storage is full or blocked, so your schedule was not changed.",
+            })
+            return
+          }
+          const restoredText = restoreToastTitle(check, file.name)
+          const undo = onUndo ? { action: { label: "Undo", onClick: onUndo } } : {}
+          if (check.skipped > 0 || check.needsFix > 0) {
+            toast.warning(restoredText, {
+              description: <ToastLines lines={check.lines} />,
+              ...undo,
+            })
+          } else {
+            // A repair needs nothing from the visitor, so it is a plain success that names it.
+            toast.success(restoredText, check.lines.length > 0 ? { description: <ToastLines lines={check.lines} />, ...undo } : undo)
+          }
         }
-        const restoredText = restoreToastTitle(check, file.name)
-        const undo = onUndo ? { action: { label: "Undo", onClick: onUndo } } : {}
-        if (check.skipped > 0 || check.needsFix > 0) {
-          toast.warning(restoredText, {
-            description: <ToastLines lines={check.lines} />,
-            ...undo,
-          })
-        } else {
-          // A repair needs nothing from the visitor, so it is a plain success that names it.
-          toast.success(restoredText, check.lines.length > 0 ? { description: <ToastLines lines={check.lines} />, ...undo } : undo)
-        }
+        // A backup that can only be partly read asks first, like the other ways to replace the schedule.
+        const question = partialRestoreQuestion(check, file.name)
+        if (question) confirmToast(question, "Restore", restore, triggerRef.current)
+        else restore()
         return
       }
 

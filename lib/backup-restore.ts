@@ -76,6 +76,15 @@ export function restoreToastTitle(check: { restored: number; skipped: number; ne
   return parts.length > 1 ? `${parts.join(". ")}.` : parts[0]!
 }
 
+/**
+ * The question to ask before a backup with items that can't be read replaces the
+ * schedule, or null when every item can be restored.
+ */
+export function partialRestoreQuestion(check: { skipped: number }, fileName: string): string | null {
+  if (check.skipped === 0) return null
+  return `${count(check.skipped)} in ${fileName} can't be read and will be skipped. Replace your schedule with the rest?`
+}
+
 /** The first few reasons as written, then how many more were left out of the toast. */
 export function listReasons(reasons: string[], shown = 3): string {
   const rest = reasons.length - shown
@@ -133,13 +142,22 @@ function groupLine(group: Group, items: DroppedBackupItem[]): string {
   return `${count(n)} ${what}: ${nameList(items)}.`
 }
 
+/** "The semester dates were not restored: the end date … is before the start date …." */
+function termLine(item: DroppedBackupItem): string {
+  const body = item.reasons.map((r, i) => (i === 0 ? r : r.charAt(0).toUpperCase() + r.slice(1))).join(" ")
+  return `The semester dates were not restored: ${body}`
+}
+
 /**
- * At most three plain lines for the restore toast: skipped items grouped by reason,
- * largest group first, then the items that were kept but need a fix.
+ * At most three plain lines for the restore toast: the semester dates and why they
+ * were left out, skipped items grouped by reason, largest group first, then the items
+ * that were kept but need a fix.
  */
 export function summaryLines(dropped: DroppedBackupItem[], needsFix: DroppedBackupItem[], repaired: DroppedBackupItem[] = []): string[] {
+  const term = dropped.find((item) => item.collection === "semesterDates")
   const groups = new Map<Group, DroppedBackupItem[]>()
   for (const item of dropped) {
+    if (item === term) continue
     const group = groupOf(item.problems)
     const items = groups.get(group)
     if (items) items.push(item)
@@ -148,10 +166,12 @@ export function summaryLines(dropped: DroppedBackupItem[], needsFix: DroppedBack
   const order: Group[] = ["when", "duplicate", "missing"]
   const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || order.indexOf(a[0]) - order.indexOf(b[0]))
 
+  // The term is not one of many items, so it gets its own line with the reason.
+  const lines = term ? [termLine(term)] : []
   // When the groups don't fit, the smallest ones share the last line.
-  const room = MAX_LINES - (needsFix.length > 0 ? 1 : 0)
+  const room = MAX_LINES - lines.length - (needsFix.length > 0 ? 1 : 0)
   const shown = sorted.length <= room ? sorted : sorted.slice(0, room - 1)
-  const lines = shown.map(([group, items]) => groupLine(group, items))
+  lines.push(...shown.map(([group, items]) => groupLine(group, items)))
   if (shown.length < sorted.length) {
     const rest = sorted.slice(shown.length).flatMap(([, items]) => items)
     lines.push(`${rest.length} more couldn't be restored: ${nameList(rest)}.`)
