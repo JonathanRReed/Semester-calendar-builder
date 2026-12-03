@@ -463,6 +463,13 @@ select,
 .scale-in {
   animation: scb-scale-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+/* The PNG export draws a copy of the grid, where entrance animations would restart
+   at opacity 0. Export marks the grid with this attribute while it captures. */
+[data-png-capture],
+[data-png-capture] * {
+  animation: none !important;
+  transition: none !important;
+}
 .slide-up {
   animation: scb-slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }

@@ -43,8 +43,10 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
 
   const handleExportPNG = async () => {
     setIsExporting(true)
+    const grid = document.getElementById("schedule-grid")
     try {
       const { exportToPNG } = await loadExports()
+      grid?.setAttribute("data-png-capture", "")
       await exportToPNG("schedule-grid")
       trackExport()
       toast.success("PNG download started", {
@@ -55,6 +57,7 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
         description: "Your schedule is still saved. Try Print or download a JSON backup instead.",
       })
     } finally {
+      grid?.removeAttribute("data-png-capture")
       setIsExporting(false)
     }
   }
