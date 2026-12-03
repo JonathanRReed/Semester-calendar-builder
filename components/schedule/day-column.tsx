@@ -1,9 +1,21 @@
 "use client"
 
-import React, { useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import type { ScheduleEvent } from "@/types/schedule"
-import { EventCard } from "./event-card"
+import { EventCard, cardDensity } from "./event-card"
+import { OverflowChip } from "./overflow-chip"
 import { getCampusStatus, convertTimeToMinutes } from "@/lib/schedule-utils"
+import {
+  GRID_SLOTS,
+  GRID_START_MIN,
+  SLOT_MIN,
+  SLOT_PX,
+  besideChipBox,
+  chipBox,
+  isAsyncEvent,
+  laneBox,
+  layoutDayEvents,
+} from "@/lib/grid-layout"
 
 interface DayColumnProps {
   day: string
@@ -19,11 +31,8 @@ interface DayColumnProps {
 const pad2 = (n: number) => n.toString().padStart(2, "0")
 const fromMinutes = (m: number) => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`
 
-// Grid geometry (must match the positioning math below).
-const SLOT_PX = 32
-const SLOT_MIN = 30
-const GRID_START_MIN = 8 * 60
-const GRID_END_MIN = 22 * 60
+// Dragging keeps events inside 8:00 AM to 10:00 PM, as before.
+const DRAG_END_MIN = 22 * 60
 
 type DragState = { id: string; mode: "move" | "resize"; startY: number; deltaY: number; moved: boolean }
 
@@ -43,177 +52,83 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
     const duration = endMin - startMin
     if (mode === "move") {
       let ns = startMin + slots * SLOT_MIN
-      ns = Math.max(GRID_START_MIN, Math.min(ns, GRID_END_MIN - duration))
+      ns = Math.max(GRID_START_MIN, Math.min(ns, DRAG_END_MIN - duration))
       onUpdateTime(eventObj.id, fromMinutes(ns), fromMinutes(ns + duration))
     } else {
       let ne = endMin + slots * SLOT_MIN
-      ne = Math.max(startMin + SLOT_MIN, Math.min(ne, GRID_END_MIN))
+      ne = Math.max(startMin + SLOT_MIN, Math.min(ne, DRAG_END_MIN))
       onUpdateTime(eventObj.id, fromMinutes(startMin), fromMinutes(ne))
     }
   }
 
+  // A press is followed on the window until it is released, even after the pointer
+  // leaves the card, so a press never stays pending. The pointer is captured only once
+  // it has really moved: capturing on pointerdown made Chromium send the click to the
+  // wrapper, so a mouse click never opened the card.
+  const stopTrackingRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopTrackingRef.current?.(), [])
+
   const handlePointerDown = (e: React.PointerEvent, eventObj: ScheduleEvent) => {
-    if (!onUpdateTime) return
+    if (!onUpdateTime || e.button !== 0) return
+    stopTrackingRef.current?.()
     justDraggedRef.current = false // start each interaction clean (don't swallow a fresh click)
     const isHandle = (e.target as HTMLElement).dataset?.resizeHandle === "true"
-    try {
-      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    } catch {
-      /* ignore */
-    }
-    const d: DragState = { id: eventObj.id, mode: isHandle ? "resize" : "move", startY: e.clientY, deltaY: 0, moved: false }
-    dragRef.current = d
-    setDrag(d)
-  }
+    dragRef.current = { id: eventObj.id, mode: isHandle ? "resize" : "move", startY: e.clientY, deltaY: 0, moved: false }
+    const card = e.currentTarget as HTMLElement
+    const pointerId = e.pointerId
 
-  const handlePointerMove = (e: React.PointerEvent) => {
-    const d = dragRef.current
-    if (!d) return
-    const deltaY = e.clientY - d.startY
-    const next = { ...d, deltaY, moved: d.moved || Math.abs(deltaY) > 4 }
-    dragRef.current = next
-    setDrag(next)
-  }
-
-  const handlePointerUp = (eventObj: ScheduleEvent) => {
-    const d = dragRef.current
-    dragRef.current = null
-    setDrag(null)
-    if (d && d.id === eventObj.id && d.moved) {
-      justDraggedRef.current = true
-      commitDrag(eventObj, d.mode, d.deltaY)
-    }
-  }
-
-  const positionedEvents = React.useMemo(() =>
-    events
-      .filter((event) => !(event.startCT === "00:00" && event.endCT === "00:00"))
-      .map((event) => {
-        const startMinutes = convertTimeToMinutes(event.startCT)
-        const endMinutes = convertTimeToMinutes(event.endCT)
-
-        // Grid starts at 8 AM (480 minutes)
-        const gridStartMinutes = 8 * 60
-        const topPosition = Math.max(0, (startMinutes - gridStartMinutes) / 30) * 32 // 32px per 30-minute slot
-        const height = Math.max(32, ((endMinutes - startMinutes) / 30) * 32)
-
-        return {
-          event,
-          startMinutes,
-          endMinutes,
-          topPosition,
-          height,
-        }
-      })
-      .sort((a, b) => a.startMinutes - b.startMinutes),
-    [events]
-  )
-
-  // Detect overlaps and adjust positioning so cards never stack on top of each other
-  const finalPositions = React.useMemo(() => {
-    if (positionedEvents.length === 0) return []
-
-    type PositionedItem = (typeof positionedEvents)[number] & { column?: number }
-
-    const groups: PositionedItem[][] = []
-    let currentGroup: PositionedItem[] = []
-    let groupEnd = -Infinity
-
-    positionedEvents.forEach((item) => {
-      const extendedItem: PositionedItem = { ...item }
-
-      if (currentGroup.length === 0) {
-        currentGroup.push(extendedItem)
-        groupEnd = extendedItem.endMinutes
+    const onMove = (ev: PointerEvent) => {
+      const d = dragRef.current
+      if (!d || ev.pointerId !== pointerId) return
+      // The release was missed (outside the window, or while it lost focus): no drag without a held button.
+      if ((ev.buttons & 1) === 0) {
+        stop()
         return
       }
-
-      if (extendedItem.startMinutes < groupEnd) {
-        currentGroup.push(extendedItem)
-        groupEnd = Math.max(groupEnd, extendedItem.endMinutes)
-      } else {
-        groups.push(currentGroup)
-        currentGroup = [extendedItem]
-        groupEnd = extendedItem.endMinutes
+      const deltaY = ev.clientY - d.startY
+      if (!d.moved && Math.abs(deltaY) <= 4) return
+      if (!d.moved) {
+        try {
+          card.setPointerCapture(pointerId)
+        } catch {
+          /* ignore */
+        }
       }
-    })
-
-    if (currentGroup.length > 0) {
-      groups.push(currentGroup)
+      const next = { ...d, deltaY, moved: true }
+      dragRef.current = next
+      setDrag(next)
     }
+    const finish = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
+      const d = dragRef.current
+      stop()
+      if (ev.type === "pointerup" && d?.moved) {
+        justDraggedRef.current = true
+        commitDrag(eventObj, d.mode, d.deltaY)
+      }
+    }
+    const stop = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", finish)
+      window.removeEventListener("pointercancel", finish)
+      window.removeEventListener("blur", stop)
+      stopTrackingRef.current = null
+      dragRef.current = null
+      setDrag(null)
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", finish)
+    window.addEventListener("pointercancel", finish)
+    window.addEventListener("blur", stop)
+    stopTrackingRef.current = stop
+  }
 
-    const marginX = 4
-    const columnGap = 6
+  const layout = React.useMemo(() => layoutDayEvents(events), [events])
 
-    const laidOut: Array<{
-      event: ScheduleEvent
-      style: React.CSSProperties
-    }> = []
-
-    groups.forEach((group) => {
-      const columns: PositionedItem[][] = []
-
-      group.forEach((item) => {
-        let placed = false
-
-        for (let columnIndex = 0; columnIndex < columns.length; columnIndex++) {
-          const columnEvents = columns[columnIndex]
-          if (!columnEvents || columnEvents.length === 0) {
-            continue
-          }
-          const lastEventInColumn = columnEvents[columnEvents.length - 1]
-          if (!lastEventInColumn) {
-            continue
-          }
-
-          if (item.startMinutes >= lastEventInColumn.endMinutes) {
-            columnEvents.push(item)
-            item.column = columnIndex
-            placed = true
-            break
-          }
-        }
-
-        if (!placed) {
-          columns.push([item])
-          item.column = columns.length - 1
-        }
-      })
-
-      const columnCount = Math.max(columns.length, 1)
-      const widthPercent = 100 / columnCount
-      const widthAdjustment = columnCount === 1 ? marginX * 2 : (columnGap * (columnCount - 1)) / columnCount
-
-      group.forEach((item) => {
-        const columnIndex = item.column ?? 0
-        const left =
-          columnCount === 1
-            ? `${marginX}px`
-            : `calc(${widthPercent * columnIndex}% + ${columnGap * columnIndex}px + ${marginX}px)`
-        const width =
-          columnCount === 1
-            ? `calc(100% - ${marginX * 2}px)`
-            : `calc(${widthPercent}% - ${widthAdjustment + (marginX * 2) / columnCount}px)`
-
-        laidOut.push({
-          event: item.event,
-          style: {
-            position: "absolute",
-            top: `${item.topPosition}px`,
-            height: `${item.height}px`,
-            left,
-            width,
-            zIndex: (item.column ?? 0) + 1,
-          },
-        })
-      })
-    })
-
-    return laidOut
-  }, [positionedEvents])
-
-  // Async courses
-  const asyncEvents = events.filter((event) => event.startCT === "00:00" && event.endCT === "00:00")
+  // Async courses and events outside the drawn hours are listed under the grid,
+  // not drawn over the first or last hour.
+  const asyncEvents = events.filter(isAsyncEvent)
+  const listedEvents = [...layout.offHours, ...asyncEvents]
 
   const getCampusStatusColor = () => {
     return "bg-secondary/30 text-muted-foreground border-border/40"
@@ -235,10 +150,10 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
       </div>
 
       {/* Events container */}
-      <div className="relative flex-1 min-h-0 bg-secondary/20">
+      <div className="relative flex-1 min-h-0 bg-secondary/20 overflow-x-clip">
         {/* Time grid background — click an empty slot to add an event there */}
-        {Array.from({ length: 29 }, (_, i) => {
-          const startMin = 8 * 60 + i * 30
+        {Array.from({ length: GRID_SLOTS }, (_, i) => {
+          const startMin = GRID_START_MIN + i * SLOT_MIN
           return (
             <button
               key={i}
@@ -252,22 +167,22 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
         })}
 
         {/* Positioned events (draggable to move; bottom edge to resize) */}
-        {finalPositions.map(({ event, style }) => {
+        {layout.cards.map(({ event, top, height, lane, lanes, besideChip }) => {
           const isDragging = drag?.id === event.id
-          const baseHeight = typeof style.height === "string" ? parseInt(style.height, 10) : 0
+          // 1px gap so back-to-back cards read as two events.
+          const drawnHeight = Math.max(SLOT_PX / 2 - 1, height - 1)
+          const shownHeight = isDragging && drag.mode === "resize" ? Math.max(SLOT_PX, drawnHeight + drag.deltaY) : drawnHeight
           const dragStyle: React.CSSProperties = isDragging
             ? drag.mode === "move"
               ? { transform: `translateY(${drag.deltaY}px)`, zIndex: 50, cursor: "grabbing" }
-              : { height: `${Math.max(SLOT_PX, baseHeight + drag.deltaY)}px`, zIndex: 50 }
+              : { zIndex: 50 }
             : {}
           return (
             <div
               key={event.id}
-              style={{ ...style, ...dragStyle }}
+              style={{ position: "absolute", top: `${top}px`, height: `${shownHeight}px`, zIndex: lane + 1, ...(besideChip ? besideChipBox : laneBox(lane, lanes)), ...dragStyle }}
               className={onUpdateTime ? "group/drag cursor-grab touch-none" : undefined}
               onPointerDown={onUpdateTime ? (e) => handlePointerDown(e, event) : undefined}
-              onPointerMove={onUpdateTime ? handlePointerMove : undefined}
-              onPointerUp={onUpdateTime ? () => handlePointerUp(event) : undefined}
               onClickCapture={(e) => {
                 if (justDraggedRef.current) {
                   e.stopPropagation()
@@ -280,11 +195,15 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
                 event={event}
                 onClick={() => onEventClick?.(event)}
                 hasConflict={conflictingIds.has(event.id)}
+                density={cardDensity(shownHeight)}
+                narrow={lanes > 1}
               />
               {onUpdateTime && (
+                // On a short card this edge covers the middle. A press that does not move opens the editor, as the card does.
                 <div
                   data-resize-handle="true"
                   className="absolute bottom-0 left-1 right-1 h-2 cursor-ns-resize rounded-b opacity-0 group-hover/drag:opacity-100 bg-foreground/20"
+                  onClick={() => onEventClick?.(event)}
                   aria-hidden
                 />
               )}
@@ -292,20 +211,31 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
           )
         })}
 
-        {/* Async events at bottom */}
-        {asyncEvents.length > 0 && (
-          <div className="absolute bottom-0 left-0.5 right-0.5 space-y-1">
-            {asyncEvents.map((event) => (
-              <EventCard
-                key={`async-${event.id}`}
-                event={event}
-                onClick={() => onEventClick?.(event)}
-                hasConflict={conflictingIds.has(event.id)}
-              />
-            ))}
+        {/* Crowded slots: the rest of the overlapping events behind one chip */}
+        {layout.overflow.map((group) => (
+          <div
+            key={group.events.map((event) => event.id).join("|")}
+            style={{ position: "absolute", top: `${group.top}px`, height: `${Math.max(SLOT_PX / 2 - 1, group.height - 1)}px`, zIndex: group.lane + 1, ...chipBox }}
+          >
+            <OverflowChip events={group.events} conflictingIds={conflictingIds} onEventClick={onEventClick} day={day} />
           </div>
-        )}
+        ))}
       </div>
+
+      {/* Async courses and events outside 8:00 AM to 10:30 PM */}
+      {listedEvents.length > 0 && (
+        <div className="space-y-1 p-0.5 border-t border-border/50 bg-secondary/20">
+          {listedEvents.map((event) => (
+            <EventCard
+              key={`listed-${event.id}`}
+              event={event}
+              onClick={() => onEventClick?.(event)}
+              hasConflict={conflictingIds.has(event.id)}
+              density={isAsyncEvent(event) ? "full" : "listed"}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 })

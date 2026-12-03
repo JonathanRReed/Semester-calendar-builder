@@ -72,7 +72,7 @@ export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipP
           </div>
           {event.location && <div className="text-sm">Location: {event.location}</div>}
           {event.instructor && <div className="text-sm">Instructor: {event.instructor}</div>}
-          {event.difficulty && (
+          {!!event.difficulty && Number.isInteger(event.difficulty) && event.difficulty > 0 && event.difficulty <= 5 && (
             <div className="text-sm">
               Difficulty: {event.difficulty}/5 {"★".repeat(event.difficulty)}
               {"☆".repeat(5 - event.difficulty)}

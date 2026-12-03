@@ -370,25 +370,84 @@ export function formatLastExportDate(): string | null {
 // Credit Hour Utilities
 // ==========================================
 
+export interface CourseSummary {
+  /** Stable identity: the normalised course code, else the recurrence group, else the title. */
+  key: string
+  title: string
+  /** The largest credit value any meeting of the course carries, if any does. */
+  credits: number | undefined
+  meetings: CourseEvent[]
+}
+
+const normalizeCode = (code: string | undefined) => (code ?? "").trim().replace(/\s+/g, " ").toUpperCase()
+
 /**
- * Calculate total credit hours from courses
+ * Group course meetings into courses. Meetings linked by a recurrence group are one
+ * course; series that share a course code are one course (lecture, lab and recitation
+ * of "CS 101" count once). Courses with a blank code stay distinct by group or title.
+ * Exam events are one-off sittings, not courses, and are left out.
+ */
+export function summarizeCourses(events: ScheduleEvent[]): CourseSummary[] {
+  const series = new Map<string, CourseEvent[]>()
+  for (const event of events) {
+    if (event.type === "study" || event.type === "exam") continue
+    const seriesKey = event.recurrenceGroupId ? `group:${event.recurrenceGroupId}` : `event:${event.id}`
+    const list = series.get(seriesKey) ?? []
+    list.push(event)
+    series.set(seriesKey, list)
+  }
+  const courses = new Map<string, CourseSummary>()
+  for (const [seriesKey, meetings] of series) {
+    const code = normalizeCode(meetings.find((m) => normalizeCode(m.courseCode))?.courseCode)
+    const first = meetings[0] as CourseEvent
+    const key = code
+      ? `code:${code}`
+      : seriesKey.startsWith("group:")
+        ? seriesKey
+        : `title:${first.title.trim().replace(/\s+/g, " ").toLowerCase() || first.id}`
+    const existing = courses.get(key)
+    const summary = existing ?? { key, title: first.title, credits: undefined, meetings: [] }
+    summary.meetings.push(...meetings)
+    for (const meeting of meetings) {
+      if (typeof meeting.credits === "number" && Number.isFinite(meeting.credits)) {
+        summary.credits = summary.credits === undefined ? meeting.credits : Math.max(summary.credits, meeting.credits)
+      }
+    }
+    courses.set(key, summary)
+  }
+  return [...courses.values()]
+}
+
+/** How many distinct courses a schedule holds (see summarizeCourses). */
+export function countUniqueCourses(events: ScheduleEvent[]): number {
+  return summarizeCourses(events).length
+}
+
+/**
+ * Calculate total credit hours from courses. Each course counts once, using the
+ * credits of whichever meeting carries them.
  */
 export function calculateTotalCredits(courses: CourseEvent[]): number {
-  // Only count unique courses by courseCode to avoid double-counting recurring events
-  const uniqueCourses = new Map<string, CourseEvent>()
+  return summarizeCourses(courses).reduce((total, course) => total + (course.credits ?? 0), 0)
+}
 
-  for (const course of courses) {
-    // Use courseCode + section as unique identifier
-    const key = `${course.courseCode}-${course.section}`
-    if (!uniqueCourses.has(key)) {
-      uniqueCourses.set(key, course)
-    }
+/** How many courses have no credit value on any meeting. */
+export function countCoursesMissingCredits(courses: CourseEvent[]): number {
+  return summarizeCourses(courses).filter((course) => !(course.credits !== undefined && course.credits > 0)).length
+}
+
+/**
+ * Earliest fixed meeting start ("HH:MM") among the events, or null. Asynchronous rows
+ * (00:00 to 00:00) have no meeting time and are skipped.
+ */
+export function getEarliestFixedStart(events: ScheduleEvent[]): string | null {
+  let earliest: string | null = null
+  for (const event of events) {
+    if (event.startCT === "00:00" && event.endCT === "00:00") continue
+    if (!/^\d{2}:\d{2}$/.test(event.startCT)) continue
+    if (earliest === null || event.startCT < earliest) earliest = event.startCT
   }
-
-  return Array.from(uniqueCourses.values()).reduce(
-    (total, course) => total + (course.credits ?? 0),
-    0
-  )
+  return earliest
 }
 
 /**

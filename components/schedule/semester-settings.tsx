@@ -22,39 +22,11 @@ import {
 import type { SemesterDates } from "@/types/schedule"
 // Semester dates now live in the unified, versioned schedule store.
 import { loadSemesterDates, saveSemesterDates } from "@/lib/schedule-utils"
+import { dateRangeProblem } from "@/lib/time-range-check"
+import { semesterWeekInfo } from "@/lib/calendar-utils"
+import { useCurrentTime } from "@/hooks/use-current-time"
+import { FieldError } from "./field-error"
 export { loadSemesterDates, saveSemesterDates }
-
-// Calculate current week of semester
-export function getCurrentSemesterWeek(dates: SemesterDates | null): number | null {
-    if (!dates?.startDate) return null
-
-    const start = new Date(dates.startDate)
-    const now = new Date()
-    const end = dates.endDate ? new Date(dates.endDate) : null
-
-    // If before semester or after semester
-    if (now < start || (end && now > end)) return null
-
-    const diffTime = now.getTime() - start.getTime()
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-    const weekNumber = Math.floor(diffDays / 7) + 1
-
-    return weekNumber
-}
-
-// Calculate total weeks in semester
-export function getTotalSemesterWeeks(dates: SemesterDates | null): number | null {
-    if (!dates?.startDate || !dates?.endDate) return null
-
-    const start = new Date(dates.startDate)
-    const end = new Date(dates.endDate)
-
-    const diffTime = end.getTime() - start.getTime()
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-    const totalWeeks = Math.ceil(diffDays / 7)
-
-    return totalWeeks
-}
 
 // Format date for display
 function formatDate(dateStr: string): string {
@@ -72,6 +44,8 @@ interface SemesterSettingsDialogProps {
     onClose: () => void
     onSave: (dates: SemesterDates) => void
     currentDates: SemesterDates | null
+    /** Put focus back on whatever opened the dialog (it has no DialogTrigger). */
+    onCloseAutoFocus?: (event: Event) => void
 }
 
 export function SemesterSettingsDialog({
@@ -79,6 +53,7 @@ export function SemesterSettingsDialog({
     onClose,
     onSave,
     currentDates,
+    onCloseAutoFocus,
 }: SemesterSettingsDialogProps) {
     const [startDate, setStartDate] = useState(currentDates?.startDate || "")
     const [endDate, setEndDate] = useState(currentDates?.endDate || "")
@@ -90,8 +65,10 @@ export function SemesterSettingsDialog({
         }
     }, [isOpen, currentDates])
 
+    const rangeProblem = dateRangeProblem(startDate, endDate)
+
     const handleSave = () => {
-        if (startDate && endDate) {
+        if (startDate && endDate && !rangeProblem) {
             const dates = { startDate, endDate }
             saveSemesterDates(dates)
             onSave(dates)
@@ -99,13 +76,14 @@ export function SemesterSettingsDialog({
         }
     }
 
-    const totalWeeks = startDate && endDate
-        ? getTotalSemesterWeeks({ startDate, endDate })
+    // Monday-to-Sunday weeks, as in Semester View. The total doesn't depend on today.
+    const totalWeeks = startDate && endDate && !rangeProblem
+        ? semesterWeekInfo(startDate, endDate, new Date(0)).totalWeeks || null
         : null
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-sm">
+            <DialogContent className="max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Calendar className="w-5 h-5" />
@@ -135,13 +113,16 @@ export function SemesterSettingsDialog({
                             value={endDate}
                             min={startDate || undefined}
                             onChange={(e) => setEndDate(e.target.value)}
+                            aria-invalid={!!rangeProblem}
+                            aria-describedby={rangeProblem ? "semester-date-error" : undefined}
                         />
                     </div>
+                    <FieldError id="semester-date-error" message={rangeProblem} />
 
-                    {totalWeeks !== null && (
+                    {totalWeeks !== null && !rangeProblem && (
                         <div className="p-3 bg-secondary/30 rounded-lg text-sm text-muted-foreground">
                             <Info className="w-4 h-4 inline mr-2" />
-                            That's approximately {totalWeeks} weeks
+                            That spans {totalWeeks} {totalWeeks === 1 ? "week" : "weeks"}, Monday to Sunday
                         </div>
                     )}
                 </div>
@@ -150,7 +131,7 @@ export function SemesterSettingsDialog({
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button onClick={handleSave} disabled={!startDate || !endDate}>
+                    <Button onClick={handleSave} disabled={!startDate || !endDate || !!rangeProblem}>
                         Save Dates
                     </Button>
                 </DialogFooter>
@@ -160,22 +141,17 @@ export function SemesterSettingsDialog({
 }
 
 interface SemesterWeekIndicatorProps {
+    /** The page's semester dates, so the pill changes as soon as they are saved, restored or cleared. */
+    dates: SemesterDates | null
     onOpenSettings: () => void
 }
 
-export function SemesterWeekIndicator({ onOpenSettings }: SemesterWeekIndicatorProps) {
-    const [dates, setDates] = useState<SemesterDates | null>(null)
-    const [currentWeek, setCurrentWeek] = useState<number | null>(null)
-    const [totalWeeks, setTotalWeeks] = useState<number | null>(null)
-
-    useEffect(() => {
-        const loadedDates = loadSemesterDates()
-        setDates(loadedDates)
-        if (loadedDates) {
-            setCurrentWeek(getCurrentSemesterWeek(loadedDates))
-            setTotalWeeks(getTotalSemesterWeeks(loadedDates))
-        }
-    }, [])
+export function SemesterWeekIndicator({ dates, onOpenSettings }: SemesterWeekIndicatorProps) {
+    // The clock ticks each minute, so the week changes at local midnight.
+    const now = useCurrentTime()
+    const info = dates?.startDate && dates?.endDate && now ? semesterWeekInfo(dates.startDate, dates.endDate, now) : null
+    const currentWeek = info?.week ?? null
+    const totalWeeks = info?.totalWeeks || null
 
     // If no dates set, show setup button
     if (!dates?.startDate) {

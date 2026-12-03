@@ -12,18 +12,24 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
 import type { ScheduleEvent, ImportantDate, SemesterDates } from "@/types/schedule"
-import {
-  downloadICSFile,
-  exportToPNG,
-  copyTextSummary,
-  downloadCSV,
-  downloadJSONBackup,
-  summarizeIcsExport,
-  type IcsSummary,
-} from "@/lib/export-utils"
+import type { IcsSummary } from "@/lib/export-utils"
+import { downloadText } from "@/lib/download-text"
 import { saveLastExportTimestamp } from "@/lib/schedule-utils"
 import { ExportReviewDialog } from "./export-review-dialog"
 import { toast } from "sonner"
+
+// Export code loads on first use; opening the menu starts the download.
+const loadExports = () => import("@/lib/export-utils")
+
+/** The export code, or null after telling the visitor it could not be downloaded. */
+async function loadExportsOrSay(): Promise<Awaited<ReturnType<typeof loadExports>> | null> {
+  try {
+    return await loadExports()
+  } catch {
+    toast.error("Couldn't load the exporter. Check your connection and try again.")
+    return null
+  }
+}
 
 interface ExportMenuProps {
   events: ScheduleEvent[]
@@ -46,7 +52,10 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
 
   const handleExportPNG = async () => {
     setIsExporting(true)
+    const grid = document.getElementById("schedule-grid")
     try {
+      const { exportToPNG } = await loadExports()
+      grid?.setAttribute("data-png-capture", "")
       await exportToPNG("schedule-grid")
       trackExport()
       toast.success("PNG download started", {
@@ -57,18 +66,26 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
         description: "Your schedule is still saved. Try Print or download a JSON backup instead.",
       })
     } finally {
+      grid?.removeAttribute("data-png-capture")
       setIsExporting(false)
     }
   }
 
   // Open a review step before generating the calendar file.
-  const handleExportICS = () => {
+  const handleExportICS = async () => {
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { summarizeIcsExport } = exports
     setSummary(summarizeIcsExport(events, importantDates, semester))
     setReviewOpen(true)
   }
 
-  const handleConfirmICS = () => {
-    downloadICSFile(events, importantDates, semester)
+  // Each export saves its file here and shows one success toast.
+  const handleConfirmICS = async () => {
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { generateICSFile } = exports
+    downloadText(generateICSFile(events, importantDates, semester), "semester-schedule.ics", "text/calendar;charset=utf-8")
     trackExport()
     setReviewOpen(false)
     toast.success("Calendar exported as .ics", {
@@ -77,26 +94,35 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   const handleCopyText = async () => {
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { copyTextSummary } = exports
     await copyTextSummary(events, importantDates)
     trackExport()
   }
 
-  const handleExportCSV = () => {
-    downloadCSV(events, importantDates)
+  const handleExportCSV = async () => {
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { generateCSV } = exports
+    downloadText(generateCSV(events, importantDates), "course-schedule.csv", "text/csv;charset=utf-8")
     trackExport()
     toast.success("Schedule exported as CSV", {
       description: "Open in Excel, Google Sheets, or any spreadsheet app",
     })
   }
 
-  const handleBackup = () => {
+  const handleBackup = async () => {
+    const exports = await loadExportsOrSay()
+    if (!exports) return
+    const { downloadJSONBackup } = exports
     downloadJSONBackup(events, importantDates, semester)
     trackExport()
   }
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => { if (open) loadExports().catch(() => {}) }}>
         <DropdownMenuTrigger asChild>
           <Button ref={ref} variant="outline" size="sm" disabled={isExporting}>
             <Download className="w-4 h-4 mr-2" />

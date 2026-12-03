@@ -1,5 +1,5 @@
 import type { ScheduleEvent, CourseEvent, StudyBlock, ImportantDate, SemesterDates, DayOfWeek, ScheduleBackup } from "@/types/schedule"
-import { parseTime, SCHEDULE_VERSION } from "./schedule-utils"
+import { parseTime, SCHEDULE_VERSION, countUniqueCourses } from "./schedule-utils"
 import { toast } from "sonner"
 import { canvasToPngBlob, PNG_RENDER_OPTIONS, pngCaptureWidth } from "./png-export"
 
@@ -67,24 +67,45 @@ export function foldLine(line: string): string {
 }
 
 // --- date/time helpers -------------------------------------------------------
+// Dates are whole calendar days counted from 1970-01-01, never local Date objects,
+// so a machine time zone that skipped or repeated a day cannot move a date.
 
-function parseYMD(s: string): Date {
+const MS_PER_DAY = 86_400_000
+
+/** Calendar day number of a YYYY-MM-DD string. */
+function dayNumber(s: string): number {
   const [y, m, d] = s.split("-").map(Number)
-  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1)
+  return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / MS_PER_DAY
 }
 
-function addDays(date: Date, n: number): Date {
-  const d = new Date(date)
-  d.setDate(d.getDate() + n)
-  return d
+/** Calendar day number of the local date of an instant. */
+function localDayNumber(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY
 }
 
-const ymd = (date: Date) => `${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}`
+/** Weekday of a day number (1970-01-01 was a Thursday). */
+const weekdayOf = (day: number) => GETDAY_TO_DAY[(((day + 4) % 7) + 7) % 7] as DayOfWeek
+
+function ymd(day: number): string {
+  const date = new Date(day * MS_PER_DAY)
+  return `${String(date.getUTCFullYear()).padStart(4, "0")}${pad2(date.getUTCMonth() + 1)}${pad2(date.getUTCDate())}`
+}
 
 /** Floating DATE-TIME (no Z): YYYYMMDDTHHMMSS */
-function floating(date: Date, hhmm: string): string {
+function floating(day: number, hhmm: string): string {
   const { hour, minute } = parseTime(hhmm)
-  return `${ymd(date)}T${pad2(hour)}${pad2(minute)}00`
+  return `${ymd(day)}T${pad2(hour)}${pad2(minute)}00`
+}
+
+/**
+ * DTEND for a timed event that starts at `startTime` on `day`. An end at or before the
+ * start means the event runs past midnight, so it ends the next day. Equal times or no
+ * end time give no DTEND (RFC 5545 §3.6.1: the event then has no duration).
+ */
+function timedEnd(day: number, startTime: string, endTime: string | undefined): string | null {
+  if (!endTime || endTime === startTime) return null
+  const toMinutes = (t: string) => parseTime(t).hour * 60 + parseTime(t).minute
+  return floating(toMinutes(endTime) < toMinutes(startTime) ? day + 1 : day, endTime)
 }
 
 /** UTC timestamp for DTSTAMP: YYYYMMDDTHHMMSSZ */
@@ -92,14 +113,12 @@ function utcStamp(date: Date): string {
   return date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z"
 }
 
-/** First date on/after `from` whose weekday is in `days`. */
-function firstOccurrence(from: Date, days: Set<DayOfWeek>): Date {
-  let d = new Date(from)
+/** First day on/after `from` whose weekday is in `days`. */
+function firstOccurrence(from: number, days: Set<DayOfWeek>): number {
   for (let i = 0; i < 7; i++) {
-    if (days.has(GETDAY_TO_DAY[d.getDay()] as DayOfWeek)) return d
-    d = addDays(d, 1)
+    if (days.has(weekdayOf(from + i))) return from + i
   }
-  return new Date(from)
+  return from
 }
 
 // --- grouping ----------------------------------------------------------------
@@ -123,7 +142,10 @@ function descriptionFor(event: ScheduleEvent): string {
 // --- summary (used by the review-before-export dialog) -----------------------
 
 export interface IcsSummary {
+  /** Recurring class series (courses only). */
   classGroups: number
+  /** Recurring study-block series, counted apart from classes. */
+  studyGroups: number
   examEvents: number
   importantDatesExported: number
   breakExclusions: number
@@ -139,19 +161,18 @@ function buildIcs(
 ): { content: string; summary: IcsSummary } {
   const now = new Date()
   const stamp = utcStamp(now)
-  const semStart = semester?.startDate ? parseYMD(semester.startDate) : firstOccurrence(now, new Set(GETDAY_TO_DAY))
-  const semEnd = semester?.endDate ? parseYMD(semester.endDate) : null
+  // Without a term, the series starts on today's local calendar date.
+  const semStart = semester?.startDate ? dayNumber(semester.startDate) : localDayNumber(now)
+  const semEnd = semester?.endDate ? dayNumber(semester.endDate) : null
   const untilFloating = semester?.endDate ? `${semester.endDate.replace(/-/g, "")}T235959` : null
 
-  // Precompute break/finals days as a set of "YYYYMMDD" for EXDATE checks.
-  const breakDays = new Map<string, Date>()
+  // Break/finals calendar days, for EXDATE checks.
+  const breakDays = new Set<number>()
   for (const d of importantDates) {
     if (d.type !== "break" && d.type !== "finals") continue
-    const start = parseYMD(d.date)
-    const end = d.endDate ? parseYMD(d.endDate) : start
-    for (let cur = new Date(start); cur <= end; cur = addDays(cur, 1)) {
-      breakDays.set(ymd(cur), new Date(cur))
-    }
+    const start = dayNumber(d.date)
+    const end = d.endDate ? dayNumber(d.endDate) : start
+    for (let cur = start; cur <= end; cur++) breakDays.add(cur)
   }
 
   const lines: string[] = [
@@ -165,6 +186,7 @@ function buildIcs(
 
   const summary: IcsSummary = {
     classGroups: 0,
+    studyGroups: 0,
     examEvents: 0,
     importantDatesExported: 0,
     breakExclusions: 0,
@@ -191,11 +213,11 @@ function buildIcs(
     rep: ScheduleEvent
     days: Set<DayOfWeek>
     sortedDays: DayOfWeek[]
-    start: Date
+    start: number
     anchorId: string
     fallbackUid: string
   }[] = []
-  for (const [key, members] of groups) {
+  for (const members of groups.values()) {
     const rep = members[0] as ScheduleEvent
     const days = new Set<DayOfWeek>()
     for (const m of members) {
@@ -215,12 +237,14 @@ function buildIcs(
     const start = firstOccurrence(semStart, days)
     // A short term may not contain any of this group's weekdays. RFC 5545 still
     // includes DTSTART even when it falls after UNTIL, so omit that empty series.
-    if (semEnd && start > semEnd) continue
+    if (semEnd !== null && start > semEnd) continue
 
     series.push({
       rep, days, sortedDays, start,
       anchorId: members.map((member) => member.id).sort()[0] as string,
-      fallbackUid: `evt-${key.replace(/[^a-zA-Z0-9]/g, "").slice(0, 40)}`,
+      // Built from the persistent event id, so it stays the same across exports and
+      // title edits, and two unlinked series never share it.
+      fallbackUid: `evt-${encodeURIComponent(members.map((member) => member.id).sort()[0] as string)}`,
     })
   }
 
@@ -255,18 +279,31 @@ function buildIcs(
     splitUids.set(item, uid)
   }
 
+  // Final guard: no two VEVENTs may share a UID, even when an imported group id
+  // equals another event id or an important date id. Order-independent allocation.
+  const seriesUids = new Map<(typeof series)[number], string>()
+  const usedUids = new Set(importantDates.map((date) => date.id))
+  for (const item of orderedSeries) {
+    const base = splitUids.get(item) ?? item.rep.recurrenceGroupId ?? item.fallbackUid
+    let uid = base
+    let suffix = 0
+    while (usedUids.has(uid)) uid = `${base}-dup-${++suffix}`
+    usedUids.add(uid)
+    seriesUids.set(item, uid)
+  }
+
   for (const item of series) {
-    const { rep, days, sortedDays, start, fallbackUid } = item
+    const { rep, days, sortedDays, start } = item
     // One canonical subgroup keeps the historical identity; only splits get new
     // collision-safe identities. Allocation order is independent of input order.
-    const uidBase = splitUids.get(item) ?? rep.recurrenceGroupId ?? fallbackUid
-    const uid = `${uidBase}@semester-calendar-builder`
+    const uid = `${seriesUids.get(item)}@semester-calendar-builder`
 
     lines.push("BEGIN:VEVENT")
     lines.push(`UID:${uid}`)
     lines.push(`DTSTAMP:${stamp}`)
     lines.push(`DTSTART:${floating(start, rep.startCT)}`)
-    lines.push(`DTEND:${floating(start, rep.endCT)}`)
+    const dtend = timedEnd(start, rep.startCT, rep.endCT)
+    if (dtend) lines.push(`DTEND:${dtend}`)
     lines.push(`SUMMARY:${escapeICS(rep.title)}`)
     const desc = descriptionFor(rep)
     if (desc) lines.push(`DESCRIPTION:${escapeICS(desc)}`)
@@ -286,25 +323,25 @@ function buildIcs(
 
     // Exclude break/finals days that land on a class weekday within the range.
     const exdates: string[] = []
-    for (const [ymdKey, breakDate] of breakDays) {
-      const day = GETDAY_TO_DAY[breakDate.getDay()] as DayOfWeek
-      if (!days.has(day)) continue
-      if (breakDate < start) continue
-      if (semEnd && breakDate > semEnd) continue
-      exdates.push(`${ymdKey}T${rep.startCT.replace(":", "")}00`)
+    for (const breakDay of [...breakDays].sort((a, b) => a - b)) {
+      if (!days.has(weekdayOf(breakDay))) continue
+      if (breakDay < start) continue
+      if (semEnd !== null && breakDay > semEnd) continue
+      exdates.push(floating(breakDay, rep.startCT))
     }
     if (exdates.length > 0) {
       lines.push(`EXDATE:${exdates.join(",")}`)
       summary.breakExclusions += exdates.length
     }
-    summary.classGroups++
+    if (rep.type === "study") summary.studyGroups++
+    else summary.classGroups++
 
     lines.push("END:VEVENT")
   }
 
   // --- important dates (all-day or timed) ---
   for (const d of importantDates) {
-    const start = parseYMD(d.date)
+    const start = dayNumber(d.date)
     const uid = `${d.id}@semester-calendar-builder`
 
     lines.push("BEGIN:VEVENT")
@@ -312,13 +349,13 @@ function buildIcs(
     lines.push(`DTSTAMP:${stamp}`)
 
     if (d.startTime) {
-      const endTime = d.endTime ?? d.startTime
       lines.push(`DTSTART:${floating(start, d.startTime)}`)
-      lines.push(`DTEND:${floating(start, endTime)}`)
+      const dtend = timedEnd(start, d.startTime, d.endTime)
+      if (dtend) lines.push(`DTEND:${dtend}`)
     } else {
-      const end = d.endDate ? parseYMD(d.endDate) : start
+      const end = d.endDate ? Math.max(dayNumber(d.endDate), start) : start
       lines.push(`DTSTART;VALUE=DATE:${ymd(start)}`)
-      lines.push(`DTEND;VALUE=DATE:${ymd(addDays(end, 1))}`)
+      lines.push(`DTEND;VALUE=DATE:${ymd(end + 1)}`)
     }
 
     lines.push(`SUMMARY:${escapeICS(d.title)}`)
@@ -331,7 +368,8 @@ function buildIcs(
 
   lines.push("END:VCALENDAR")
 
-  const content = lines.map(foldLine).join("\r\n")
+  // Every content line, including the last, ends in CRLF (RFC 5545 §3.1).
+  const content = lines.map(foldLine).join("\r\n") + "\r\n"
   return { content, summary }
 }
 
@@ -351,26 +389,6 @@ export function summarizeIcsExport(
   semester: SemesterDates | null = null,
 ): IcsSummary {
   return buildIcs(events, importantDates, semester).summary
-}
-
-export function downloadICSFile(
-  events: ScheduleEvent[],
-  importantDates: ImportantDate[] = [],
-  semester: SemesterDates | null = null,
-) {
-  const icsContent = generateICSFile(events, importantDates, semester)
-  const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-
-  const link = document.createElement("a")
-  link.href = url
-  link.download = "semester-schedule.ics"
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-
-  toast.success("Calendar exported successfully!")
 }
 
 // ==========================================
@@ -499,15 +517,14 @@ export function generateTextSummary(events: ScheduleEvent[], importantDates: Imp
     summary += "\n"
   }
 
-  const courseEvents = events.filter((e) => e.type !== "study")
   const studyEvents = events.filter((e) => e.type === "study")
 
   summary += "STATISTICS\n"
   summary += "──────────\n"
-  summary += `Total Courses: ${courseEvents.length}\n`
+  summary += `Total Courses: ${countUniqueCourses(events)}\n`
   summary += `Study Blocks: ${studyEvents.length}\n`
-  summary += `In-person Classes: ${events.filter((e) => e.type === "inperson").length}\n`
-  summary += `Online Classes: ${events.filter((e) => e.type === "online").length}\n`
+  summary += `In-person Class Meetings: ${events.filter((e) => e.type === "inperson").length}\n`
+  summary += `Online Class Meetings: ${events.filter((e) => e.type === "online").length}\n`
 
   return summary
 }
@@ -570,11 +587,19 @@ const CSV_HEADERS = [
   "Date",
   "End Date",
   "Recurrence Group",
+  "Difficulty",
+  "Sentiment",
 ] as const
 
+// A spreadsheet runs a cell that starts with = + - @ tab or CR as a formula. Put an
+// apostrophe in front so it shows as text; the CSV reader removes exactly one again.
+const FORMULA_START = /^'*[=+\-@\t\r]/
+
 function csvCell(value: string | number | undefined | null): string {
-  const s = value == null ? "" : String(value)
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+  let s = value == null ? "" : String(value)
+  if (FORMULA_START.test(s)) s = `'${s}`
+  // Quote anything with a separator or with spaces at either end, so the reader keeps them.
+  if (/[",\n\r]/.test(s) || /^\s|\s$/.test(s)) return `"${s.replace(/"/g, '""')}"`
   return s
 }
 
@@ -594,11 +619,13 @@ export function generateCSV(events: ScheduleEvent[], importantDates: ImportantDa
         isAsync(event) ? "Async" : event.endCT,
         "location" in event && event.location ? event.location : "",
         "instructor" in event && event.instructor ? event.instructor : "",
-        "credits" in event && event.credits ? event.credits : "",
+        "credits" in event ? event.credits : "",
         event.type === "study" && "notes" in event && event.notes ? event.notes : "",
         "",
         "",
         event.recurrenceGroupId ?? "",
+        "difficulty" in event ? event.difficulty : "",
+        "sentiment" in event ? event.sentiment : "",
       ]
         .map(csvCell)
         .join(","),
@@ -622,27 +649,14 @@ export function generateCSV(events: ScheduleEvent[], importantDates: ImportantDa
         d.date,
         d.endDate ?? "",
         "",
+        "",
+        "",
       ]
         .map(csvCell)
         .join(","),
     )
   }
 
-  return rows.join("\n")
-}
-
-export function downloadCSV(events: ScheduleEvent[], importantDates: ImportantDate[] = []) {
-  const csvContent = generateCSV(events, importantDates)
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-
-  const link = document.createElement("a")
-  link.href = url
-  link.download = "course-schedule.csv"
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-
-  toast.success("Schedule exported as CSV!")
+  // RFC 4180 records end in CRLF. The reader accepts LF too.
+  return rows.join("\r\n")
 }

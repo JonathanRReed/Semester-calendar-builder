@@ -14,7 +14,7 @@
     "typecheck": "node scripts/bun-check.mjs",
     "test:bun-check": "node --test scripts/bun-check-regression.mjs",
     "typecheck:tsc": "tsc --noEmit",
-    "test": "bun scripts/verify-export.ts && bun scripts/verify-parse.ts && bun test scripts/structured-data.test.ts scripts/security-headers.test.ts scripts/schedule-regression.test.ts scripts/current-time.test.tsx scripts/storage-regression.test.ts scripts/calendar-boundaries.test.ts scripts/png-export.test.ts",
+    "test": "bun scripts/verify-export.ts && bun scripts/verify-parse.ts && bun test scripts/structured-data.test.ts scripts/security-headers.test.ts scripts/schedule-regression.test.ts scripts/current-time.test.tsx scripts/storage-regression.test.ts scripts/calendar-boundaries.test.ts scripts/png-export.test.ts scripts/backup-validation.test.ts scripts/csv-roundtrip.test.ts scripts/ics-import.test.ts scripts/course-counts.test.ts scripts/ics-export.test.ts scripts/parse-regression.test.ts scripts/conflicts.test.ts scripts/calendar-days.test.ts scripts/page-storage.test.ts scripts/count-agreement.test.tsx",
     "check": "bun run lint:oxc && bun run lint && bun run test:bun-check && bun run typecheck && bun run test",
     "analyze": "ANALYZE=true next build"
   },
@@ -31,7 +31,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.2.6",
     "lucide-react": "^1.61.0",
-    "next": "^16.4.3",
+    "next": "^16.4.6",
     "next-themes": "^0.4.6",
     "react": "~19.2.9",
     "react-dom": "~19.2.9",

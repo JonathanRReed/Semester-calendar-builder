@@ -71,8 +71,9 @@ export function SearchFilter({
                     size="sm"
                     onClick={() => setIsExpanded(true)}
                     className="h-8 px-2"
+                    aria-label="Search events"
                 >
-                    <Search className="w-4 h-4" />
+                    <Search className="w-4 h-4" aria-hidden />
                 </Button>
             )}
 
@@ -91,8 +92,9 @@ export function SearchFilter({
                         onSearchChange("")
                     }}
                     className="h-8 px-2 text-muted-foreground"
+                    aria-label="Close search"
                 >
-                    <X className="w-4 h-4" />
+                    <X className="w-4 h-4" aria-hidden />
                 </Button>
             )}
         </div>

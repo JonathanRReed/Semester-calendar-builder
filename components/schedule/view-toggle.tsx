@@ -40,7 +40,7 @@ export function ViewToggle({ currentView, onViewChange, hasSemesterDates, onSetu
             >
                 <Calendar className="w-3.5 h-3.5" />
                 Semester View
-                {!hasSemesterDates && <span className="text-[9px] opacity-60">(setup)</span>}
+                {!hasSemesterDates && <span className="text-[10px]">(setup)</span>}
             </Button>
         </div>
     )

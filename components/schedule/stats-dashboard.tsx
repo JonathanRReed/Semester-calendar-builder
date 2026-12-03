@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useCurrentTime } from "@/hooks/use-current-time"
 import { getUpcomingImportantDates } from "@/lib/calendar-utils"
+import { calculateTotalCredits, countUniqueCourses, getEarliestFixedStart } from "@/lib/schedule-utils"
 import {
     Clock,
     BookOpen,
@@ -55,20 +56,6 @@ function getBusiestDay(events: ScheduleEvent[]): { day: string; count: number } 
     return busiest
 }
 
-// Get earliest start time
-function getEarliestStart(events: ScheduleEvent[]): string | null {
-    if (events.length === 0) return null
-
-    let earliest = events[0]?.startCT || "23:59"
-    for (const event of events) {
-        if (event.startCT < earliest) {
-            earliest = event.startCT
-        }
-    }
-
-    return earliest
-}
-
 // Format time for display
 function formatTime(time: string): string {
     const parts = time.split(":")
@@ -79,60 +66,50 @@ function formatTime(time: string): string {
     return `${hour}:${m.toString().padStart(2, "0")} ${period}`
 }
 
+/** The card's numbers. Courses and credits come from the same helpers as the header badge and the Text summary. */
+export function computeStats(events: ScheduleEvent[], importantDates: ImportantDate[], now: Date | null) {
+    const courses = events.filter(e => e.type !== "study") as CourseEvent[]
+    const studyBlocks = events.filter(e => e.type === "study")
+    const inPersonCourses = courses.filter(e => e.type === "inperson")
+    const onlineCourses = courses.filter(e => e.type === "online")
+
+    const uniqueCourses = countUniqueCourses(events)
+    const totalCredits = calculateTotalCredits(courses)
+
+    // Hours calculations (an exam on the grid is a one-off, not a weekly hour)
+    const weeklyCourses = courses.filter(e => e.type !== "exam")
+    const totalClassHours = calculateTotalHours(weeklyCourses)
+    const totalStudyHours = calculateTotalHours(studyBlocks)
+    const totalHours = totalClassHours + totalStudyHours
+
+    // Busiest day
+    const busiest = getBusiestDay(events)
+
+    // Earliest class: a weekly meeting with a set time
+    const earliest = getEarliestFixedStart(weeklyCourses)
+
+    // Upcoming deadlines and exams, in time order within a day
+    const upcomingDates = getUpcomingImportantDates(importantDates, now)
+
+    return {
+        totalEvents: events.length,
+        uniqueCourses,
+        totalCredits,
+        totalClassHours,
+        totalStudyHours,
+        totalHours,
+        inPersonCount: inPersonCourses.length,
+        onlineCount: onlineCourses.length,
+        studyCount: studyBlocks.length,
+        busiest,
+        earliest,
+        upcomingDates,
+    }
+}
+
 export function StatsDashboard({ events, importantDates, className }: StatsDashboardProps) {
     const now = useCurrentTime()
-    const stats = useMemo(() => {
-        const courses = events.filter(e => e.type !== "study") as CourseEvent[]
-        const studyBlocks = events.filter(e => e.type === "study")
-        const inPersonCourses = courses.filter(e => e.type === "inperson")
-        const onlineCourses = courses.filter(e => e.type === "online")
-
-        // Unique courses (by recurrence group or id)
-        const uniqueCourseIds = new Set<string>()
-        for (const course of courses) {
-            uniqueCourseIds.add(course.recurrenceGroupId || course.id)
-        }
-
-        // Total credits (unique courses only)
-        const seenCredits = new Set<string>()
-        let totalCredits = 0
-        for (const course of courses) {
-            const key = course.recurrenceGroupId || course.id
-            if (!seenCredits.has(key) && course.credits) {
-                seenCredits.add(key)
-                totalCredits += course.credits
-            }
-        }
-
-        // Hours calculations
-        const totalClassHours = calculateTotalHours(courses)
-        const totalStudyHours = calculateTotalHours(studyBlocks)
-        const totalHours = totalClassHours + totalStudyHours
-
-        // Busiest day
-        const busiest = getBusiestDay(events)
-
-        // Earliest class
-        const earliest = getEarliestStart(courses)
-
-        // Upcoming deadlines and exams
-        const upcomingDates = getUpcomingImportantDates(importantDates, now)
-
-        return {
-            totalEvents: events.length,
-            uniqueCourses: uniqueCourseIds.size,
-            totalCredits,
-            totalClassHours,
-            totalStudyHours,
-            totalHours,
-            inPersonCount: inPersonCourses.length,
-            onlineCount: onlineCourses.length,
-            studyCount: studyBlocks.length,
-            busiest,
-            earliest,
-            upcomingDates,
-        }
-    }, [events, importantDates, now])
+    const stats = useMemo(() => computeStats(events, importantDates, now), [events, importantDates, now])
 
     // Calculate class ratio for progress bar
     const classRatio = stats.totalHours > 0
@@ -161,7 +138,7 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                             <span className="text-sm font-normal text-muted-foreground ml-1">hrs</span>
                         </div>
                         <div className="mt-2">
-                            <Progress value={classRatio} className="h-1.5" />
+                            <Progress value={classRatio} className="h-1.5" aria-label="Share of weekly hours in class" />
                             <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
                                 <span>Classes: {stats.totalClassHours.toFixed(1)}h</span>
                                 <span>Study: {stats.totalStudyHours.toFixed(1)}h</span>
@@ -177,7 +154,7 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                             borderColor: "color-mix(in srgb, var(--rp-iris) 25%, transparent)",
                         }}
                     >
-                        <div className="flex items-center gap-2 mb-1" style={{ color: "var(--rp-iris)" }}>
+                        <div className="flex items-center gap-2 mb-1" style={{ color: "var(--iris-text)" }}>
                             <GraduationCap className="w-4 h-4" />
                             <span className="text-xs font-medium uppercase tracking-wide">Credits</span>
                         </div>

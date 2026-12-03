@@ -63,12 +63,13 @@ export function MobileDayView({ events, conflictingIds, onEventClick, weekDates 
       </div>
 
       {/* Day dots indicator */}
-      <div className="flex justify-center gap-1 py-2 border-b border-border/50" role="tablist" aria-label="Select day of week">
+      <div className="flex justify-center py-1 border-b border-border/50" role="tablist" aria-label="Select day of week">
         {DAYS.map((day, index) => (
           <button
             key={index}
             onClick={() => setCurrentDayIndex(index)}
-            className={`w-6 h-6 p-2 flex items-center justify-center rounded-full transition-colors ${
+            style={{ minWidth: 40, minHeight: 40 }}
+            className={`w-10 h-10 flex items-center justify-center rounded-full transition-colors ${
               index === currentDayIndex ? "bg-foreground/70" : "bg-transparent hover:bg-border/50"
             }`}
             role="tab"

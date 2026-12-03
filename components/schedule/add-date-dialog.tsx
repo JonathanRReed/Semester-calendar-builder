@@ -12,6 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import type { ImportantDate } from "@/types/schedule"
+import { dateRangeProblem, optionalTimeRangeProblem } from "@/lib/time-range-check"
+import { inclusiveDayCount } from "@/lib/calendar-utils"
+import { FieldError } from "./field-error"
 
 interface AddDateDialogProps {
   isOpen: boolean
@@ -65,14 +68,6 @@ const getTypeInfo = (type: ImportantDate["type"]) => {
   }
 }
 
-// Calculate number of days between two dates
-function getDaysBetween(start: string, end: string): number {
-  const startDate = new Date(start + "T00:00:00")
-  const endDate = new Date(end + "T00:00:00")
-  const diffTime = endDate.getTime() - startDate.getTime()
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1
-}
-
 export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDialogProps) {
   const [formData, setFormData] = useState({
     title: "",
@@ -99,9 +94,13 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
 
   const typeInfo = getTypeInfo(formData.type)
 
+  const timeProblem = !isMultiDay ? optionalTimeRangeProblem(formData.startTime, formData.endTime) : null
+  const dateProblem = isMultiDay ? dateRangeProblem(formData.date, formData.endDate, { allowSameDay: true }) : null
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!formData.title || !formData.date) return
+    if (timeProblem || dateProblem) return
 
     const newDate: Omit<ImportantDate, "id"> = {
       title: formData.title,
@@ -148,7 +147,7 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
   }
 
   const dayCount = isMultiDay && formData.date && formData.endDate
-    ? getDaysBetween(formData.date, formData.endDate)
+    ? inclusiveDayCount(formData.date, formData.endDate)
     : 1
 
   return (
@@ -274,6 +273,8 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
             )}
           </div>
 
+          <FieldError message={dateProblem} />
+
           {/* Day count indicator */}
           {isMultiDay && formData.date && formData.endDate && dayCount > 0 && (
             <div className="text-xs text-muted-foreground text-center py-1">
@@ -307,9 +308,11 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
                     value={formData.endTime}
                     onChange={(e) => setFormData((prev) => ({ ...prev, endTime: e.target.value }))}
                     className="bg-background border-input text-foreground"
+                    aria-invalid={!!timeProblem}
                   />
                 </div>
               </div>
+              <FieldError message={timeProblem} />
               <div>
                 <Label htmlFor="date-location" className="text-foreground">
                   Location (optional)
@@ -348,7 +351,7 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
             >
               Cancel
             </Button>
-            <Button type="submit" className="bg-primary text-primary-foreground hover:brightness-110">
+            <Button type="submit" disabled={!!timeProblem || !!dateProblem} className="bg-primary text-primary-foreground hover:brightness-110">
               Add {formData.type === "break" ? "Break" : formData.type === "finals" ? "Finals Period" : formData.type === "exam" ? "Exam" : formData.type === "deadline" ? "Deadline" : "Date"}
             </Button>
           </div>

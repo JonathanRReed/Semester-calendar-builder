@@ -14,13 +14,17 @@ interface SemesterViewProps {
     onEventClick?: (event: ScheduleEvent) => void
 }
 
-// Format date as "Jan 15"
-function formatShortDate(date: Date): string {
+// Format date as "Jan 15", or "Jan 15, 2027" when the term spans more than one year
+function formatShortDate(date: Date, withYear = false): string {
     return date.toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
+        ...(withYear ? { year: "numeric" as const } : {}),
     })
 }
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+const ALL_DAYS = [...WEEKDAYS, "Sat", "Sun"]
 
 // Check if a date or date range overlaps with a week
 function doesDateOverlapWeek(importantDate: ImportantDate, weekStart: Date, weekEnd: Date): boolean {
@@ -52,6 +56,10 @@ export function SemesterView({
         }
         return map
     }, [events])
+
+    // Weekends appear when anything is scheduled on them.
+    const days = eventsByDay.has("Sat") || eventsByDay.has("Sun") ? ALL_DAYS : WEEKDAYS
+    const spansYears = semesterStart.slice(0, 4) !== semesterEnd.slice(0, 4)
 
     // Get important dates that overlap with a week
     const getDatesForWeek = (weekStart: Date, weekEnd: Date) => {
@@ -108,7 +116,7 @@ export function SemesterView({
         <div className="space-y-3">
             {/* Semester summary */}
             <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
-                <span>{formatShortDate(new Date(semesterStart + "T00:00:00"))} - {formatShortDate(new Date(semesterEnd + "T00:00:00"))}</span>
+                <span>{formatShortDate(new Date(semesterStart + "T00:00:00"), spansYears)} - {formatShortDate(new Date(semesterEnd + "T00:00:00"), spansYears)}</span>
                 <span>{weeks.length} weeks total</span>
             </div>
 
@@ -152,7 +160,7 @@ export function SemesterView({
                                 <div className="flex-1 min-w-0">
                                     {/* Date range */}
                                     <div className="text-xs text-muted-foreground mb-2">
-                                        {formatShortDate(week.startDate)} - {formatShortDate(week.endDate)}
+                                        {formatShortDate(week.startDate, spansYears)} - {formatShortDate(week.endDate, spansYears)}
                                         {isCurrentWeek && (
                                             <span className="ml-2 text-primary font-medium">← You are here</span>
                                         )}
@@ -176,10 +184,15 @@ export function SemesterView({
 
                                     {/* Daily class summary */}
                                     <div className="flex gap-1">
-                                        {["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => {
+                                        {days.map((day) => {
                                             const inTerm = isWeekdayInWeek(day, week)
                                             const dayEvents = inTerm ? eventsByDay.get(day) || [] : []
                                             const courseCount = dayEvents.filter((e) => e.type !== "study").length
+                                            const studyCount = dayEvents.length - courseCount
+                                            const dayTitle = [
+                                                `${courseCount} class${courseCount !== 1 ? "es" : ""}`,
+                                                ...(studyCount > 0 ? [`${studyCount} study block${studyCount !== 1 ? "s" : ""}`] : []),
+                                            ].join(", ")
 
                                             return (
                                                 <div
@@ -197,9 +210,9 @@ export function SemesterView({
                                                                 : "bg-secondary/30 text-muted-foreground/50"
                                                         }
                           `}
-                                                    title={inTerm ? `${day}: ${courseCount} class${courseCount !== 1 ? "es" : ""}` : `${day}: outside semester dates`}
+                                                    title={inTerm ? `${day}: ${dayTitle}` : `${day}: outside semester dates`}
                                                 >
-                                                    <div className="font-medium">{day.slice(0, 1)}</div>
+                                                    <div className="font-medium">{day.slice(0, 2)}</div>
                                                     {!inTerm ? (
                                                         <div className="opacity-40">-</div>
                                                     ) : hasBreak ? (
@@ -208,6 +221,8 @@ export function SemesterView({
                                                         <BookOpen className="w-2.5 h-2.5 mx-auto mt-0.5" />
                                                     ) : courseCount > 0 ? (
                                                         <div>{courseCount}</div>
+                                                    ) : studyCount > 0 ? (
+                                                        <BookOpen className="w-2.5 h-2.5 mx-auto mt-0.5 opacity-70" aria-label={`${studyCount} study block${studyCount !== 1 ? "s" : ""}`} />
                                                     ) : (
                                                         <div className="opacity-40">-</div>
                                                     )}
