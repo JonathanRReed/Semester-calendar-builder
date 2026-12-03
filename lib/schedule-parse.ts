@@ -339,7 +339,8 @@ const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
 // as "REC 105" or "LEC 2" is as likely a building, so it is read as a room, as it always was.
 const MEETING_NAME_RE = /^(?:group|section|week|part|session|lecture|recitation|discussion|tutorial|module|cohort|team|meeting|day|exam|quiz|test)\s?\d/i
 // "Room: REC 105" on the meeting line names the room outright, whatever the word is.
-const ROOM_LABEL_END_RE = /\b(?:room|classroom|rm|location|building|bldg)\s*[:#]?\s*$/i
+// So does "Room Number:" or "Building Code:".
+const ROOM_LABEL_END_RE = /\b(?:room|classroom|rm|location|building|bldg)(?:\s+(?:no\.?|number|nbr|name|code|id))?\s*[:#]?\s*$/i
 // These labels say what the value is, and it is not a room: "Section: LEC 001", "Term: Fall 2026".
 // A label that isn't listed decides nothing, so "Classroom: Hall 201" and a "Time:" left in
 // front of a room once its time is read are judged by the room's own name.
