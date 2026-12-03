@@ -23,7 +23,7 @@ import type { SemesterDates } from "@/types/schedule"
 // Semester dates now live in the unified, versioned schedule store.
 import { loadSemesterDates, saveSemesterDates } from "@/lib/schedule-utils"
 import { dateRangeProblem } from "@/lib/time-range-check"
-import { semesterWeekInfo, semesterWeekTotal } from "@/lib/local-days"
+import { semesterWeekInfo } from "@/lib/calendar-utils"
 import { useCurrentTime } from "@/hooks/use-current-time"
 import { FieldError } from "./field-error"
 export { loadSemesterDates, saveSemesterDates }
@@ -76,10 +76,9 @@ export function SemesterSettingsDialog({
         }
     }
 
-    // Monday-to-Sunday weeks, as in Semester View.
-    // TODO(merge): use semesterWeekInfo from lib/calendar-utils.ts.
+    // Monday-to-Sunday weeks, as in Semester View. The total doesn't depend on today.
     const totalWeeks = startDate && endDate && !rangeProblem
-        ? semesterWeekTotal(startDate, endDate)
+        ? semesterWeekInfo(startDate, endDate, new Date(0)).totalWeeks || null
         : null
 
     return (
@@ -149,11 +148,10 @@ interface SemesterWeekIndicatorProps {
 
 export function SemesterWeekIndicator({ dates, onOpenSettings }: SemesterWeekIndicatorProps) {
     // The clock ticks each minute, so the week changes at local midnight.
-    // TODO(merge): use semesterWeekInfo from lib/calendar-utils.ts.
     const now = useCurrentTime()
     const info = dates?.startDate && dates?.endDate && now ? semesterWeekInfo(dates.startDate, dates.endDate, now) : null
     const currentWeek = info?.week ?? null
-    const totalWeeks = info?.total ?? null
+    const totalWeeks = info?.totalWeeks || null
 
     // If no dates set, show setup button
     if (!dates?.startDate) {

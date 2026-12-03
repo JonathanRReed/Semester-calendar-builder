@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Switch } from "@/components/ui/switch"
 import type { ImportantDate } from "@/types/schedule"
 import { dateRangeProblem, optionalTimeRangeProblem } from "@/lib/time-range-check"
-import { inclusiveDayCount } from "@/lib/local-days"
+import { inclusiveDayCount } from "@/lib/calendar-utils"
 import { FieldError } from "./field-error"
 
 interface AddDateDialogProps {
@@ -147,7 +147,7 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
   }
 
   const dayCount = isMultiDay && formData.date && formData.endDate
-    ? inclusiveDayCount(formData.date, formData.endDate) ?? 0
+    ? inclusiveDayCount(formData.date, formData.endDate)
     : 1
 
   return (
