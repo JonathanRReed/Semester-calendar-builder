@@ -1,6 +1,6 @@
 import type { CourseEvent, StudyBlock, ImportantDate, DayOfWeek, SemesterDates } from "@/types/schedule"
 import { normalizeDay, parseTime, DAY_ORDER } from "./schedule-parse"
-import { validateSchedule } from "./schedule-schema"
+import { validateBackupDocument, type BackupValidation } from "./schedule-schema"
 
 export interface ImportResult {
   courses: CourseEvent[]
@@ -421,24 +421,33 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
 // JSON backup
 // ==========================================
 
-export function parseJSONBackup(jsonContent: string): ImportResult | null {
+/**
+ * Parse and check a JSON backup as a whole before anything is replaced.
+ * `ok: false` (with reasons) means the file must not be restored at all.
+ * `ok: true` lists in `dropped` every item that could not be restored and why.
+ */
+export function parseJSONBackupDetailed(jsonContent: string): BackupValidation {
+  let data: unknown
   try {
-    const data = JSON.parse(jsonContent)
-    if (!data || typeof data !== "object") return null
-    // Must look like a schedule backup, not arbitrary JSON.
-    if (!("courses" in data) && !("studyBlocks" in data) && !("importantDates" in data)) {
-      return null
-    }
-    // Validate every item; keep the valid ones, report the rest.
-    const v = validateSchedule(data)
-    return {
-      courses: v.courses,
-      studyBlocks: v.studyBlocks,
-      importantDates: v.importantDates,
-      errors: v.dropped > 0 ? [`${v.dropped} invalid item(s) skipped`] : [],
-      semesterDates: v.semesterDates,
-    }
+    data = JSON.parse(jsonContent)
   } catch {
-    return null
+    return { ok: false, reasons: ["This file is not valid JSON. It may be cut off or damaged."] }
+  }
+  return validateBackupDocument(data)
+}
+
+/**
+ * Returns null when the file is not a usable schedule backup. Otherwise `errors`
+ * holds one sentence for each item that was left out, so nothing drops silently.
+ */
+export function parseJSONBackup(jsonContent: string): ImportResult | null {
+  const checked = parseJSONBackupDetailed(jsonContent)
+  if (!checked.ok) return null
+  return {
+    courses: checked.courses,
+    studyBlocks: checked.studyBlocks,
+    importantDates: checked.importantDates,
+    errors: checked.dropped.map((item) => item.message),
+    semesterDates: checked.semesterDates,
   }
 }
