@@ -92,7 +92,7 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-primary" />
-              <CardTitle className="text-base sm:text-lg leading-tight">Important Dates</CardTitle>
+              <CardTitle role="heading" aria-level={2} className="text-base sm:text-lg leading-tight">Important Dates</CardTitle>
             </div>
             <Button onClick={() => setIsAddDialogOpen(true)} size="sm">
               <Plus className="w-4 h-4 mr-1" />
@@ -204,16 +204,16 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
                   {getDateIcon(date.type)}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-32 flex-1 basis-0">
                       <h3 className="font-medium text-sm text-foreground leading-tight">{date.title}</h3>
                       <p className="text-muted-foreground text-[11px] mt-0.5">
                         {formatDateRange(date.date, date.endDate)}
                         {isMultiDay && (
-                          <span className="ml-1 opacity-70">({daysCount} days)</span>
+                          <span className="ml-1">({daysCount} days)</span>
                         )}
                         {date.startTime && (
-                          <span className="ml-1 opacity-80">
+                          <span className="ml-1">
                             · {date.startTime}
                             {date.endTime ? `–${date.endTime}` : ""}
                           </span>

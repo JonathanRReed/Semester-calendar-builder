@@ -15,6 +15,8 @@ import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent, DayOfWeek }
 import { generateRecurringEvents } from "@/lib/schedule-utils"
 import { detectAllConflicts } from "@/lib/conflict-utils"
 import { parsePipeCourseLine, parseDayList, parseSmartText, type DetectedCourse } from "@/lib/schedule-parse"
+import { timeRangeProblem } from "@/lib/time-range-check"
+import { FieldError } from "./field-error"
 
 interface BulkInputDialogProps {
   open: boolean
@@ -39,6 +41,7 @@ interface TextResult {
   studyBlocks: number
   errors: LineError[]
   conflicts: number
+  leftOver: number
 }
 
 interface EditableRow {
@@ -49,18 +52,74 @@ interface EditableRow {
   startCT: string
   endCT: string
   location: string
+  instructor: string
   type: "inperson" | "online" | "exam"
   confidence: DetectedCourse["confidence"]
 }
 
+interface UnreadLine {
+  line: number
+  text: string
+}
+
 const DAY_BUTTONS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-// How many NEW overlaps a set of added events introduces against the existing schedule.
+/** Most rows one import takes, so a huge paste can't freeze the tab. */
+export const MAX_IMPORT_ROWS = 200
+
+// How many overlaps the added events take part in (with the schedule or with each
+// other). One pass over the combined list.
+// TODO(merge): switch to the fast counter being added to lib/conflict-utils.ts.
 function countNewConflicts(existing: ScheduleEvent[], added: ScheduleEvent[]): number {
-  if (existing.length === 0) return 0
-  const before = detectAllConflicts(existing).length
-  const after = detectAllConflicts([...existing, ...added]).length
-  return Math.max(0, after - before)
+  if (added.length === 0) return 0
+  const addedIds = new Set(added.map((event) => event.id))
+  return detectAllConflicts([...existing, ...added]).filter(
+    (conflict) => addedIds.has(conflict.event1Id) || addedIds.has(conflict.event2Id),
+  ).length
+}
+
+// Rows that repeat an earlier row exactly, mapped to that earlier row's number.
+function findDuplicateRows(rows: EditableRow[]): Map<number, number> {
+  const firstSeen = new Map<string, number>()
+  const duplicates = new Map<number, number>()
+  rows.forEach((row, index) => {
+    const key = JSON.stringify([
+      row.courseCode.trim().toUpperCase(),
+      row.title.trim().toLowerCase(),
+      parseDayList(row.daysText).join(","),
+      row.startCT,
+      row.endCT,
+      row.location.trim().toLowerCase(),
+      row.type,
+    ])
+    const first = firstSeen.get(key)
+    if (first === undefined) firstSeen.set(key, index)
+    else duplicates.set(index, first)
+  })
+  return duplicates
+}
+
+// Accepts today's array result or a { courses, unmatched } result from the parser.
+// Without a parser list, lines that produced no row are the unread ones.
+function readSmartResult(text: string, result: unknown): { detected: DetectedCourse[]; unread: UnreadLine[] } {
+  const shaped = result as { courses?: DetectedCourse[]; rows?: DetectedCourse[]; unmatched?: unknown }
+  const detected: DetectedCourse[] = Array.isArray(result) ? result : shaped.courses ?? shaped.rows ?? []
+  const fromParser = (Array.isArray(result) ? (result as { unmatched?: unknown }).unmatched : shaped.unmatched) as
+    | (UnreadLine | string)[]
+    | undefined
+  if (Array.isArray(fromParser)) {
+    return {
+      detected,
+      unread: fromParser.map((item, i) => (typeof item === "string" ? { line: i + 1, text: item } : item)),
+    }
+  }
+  const matched = new Set(detected.map((d) => d.raw))
+  const unread: UnreadLine[] = []
+  text.split("\n").forEach((raw, i) => {
+    const line = raw.trim()
+    if (line && !matched.has(line)) unread.push({ line: i + 1, text: line })
+  })
+  return { detected, unread }
 }
 
 export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents = [] }: BulkInputDialogProps) {
@@ -82,16 +141,20 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
   const [smartInput, setSmartInput] = useState("")
   const [smartRows, setSmartRows] = useState<EditableRow[] | null>(null)
+  const [smartUnread, setSmartUnread] = useState<UnreadLine[]>([])
+  const [smartLeftOver, setSmartLeftOver] = useState<string[]>([])
 
   // ---- Bulk text ----
   const handleTextImport = () => {
     const courses: CourseEvent[] = []
     const studyBlocks: StudyBlock[] = []
     const errors: LineError[] = []
+    const allLines = textInput.split("\n")
+    const filled = allLines.map((line, idx) => ({ line: line.trim(), idx })).filter((entry) => entry.line)
+    const taken = filled.slice(0, MAX_IMPORT_ROWS)
+    const leftOver = filled.slice(MAX_IMPORT_ROWS).map((entry) => entry.line)
 
-    textInput.split("\n").forEach((rawLine, idx) => {
-      const line = rawLine.trim()
-      if (!line) return
+    taken.forEach(({ line, idx }) => {
       const lineNo = idx + 1
 
       if (!line.includes("|")) {
@@ -125,7 +188,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     })
 
     const conflicts = countNewConflicts(existingEvents, [...courses, ...studyBlocks])
-    setTextResult({ courses: courses.length, studyBlocks: studyBlocks.length, errors, conflicts })
+    setTextResult({ courses: courses.length, studyBlocks: studyBlocks.length, errors, conflicts, leftOver: leftOver.length })
 
     if (courses.length === 0 && studyBlocks.length === 0) {
       toast.error("Nothing imported — check the lines below")
@@ -134,7 +197,11 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
     onImport({ courses, studyBlocks, importantDates: [] })
 
-    if (errors.length === 0) {
+    if (leftOver.length > 0) {
+      // Keep the failed lines and the lines past the limit, so nothing is lost or imported twice.
+      setTextInput([...errors.map((e) => e.text), ...leftOver].join("\n"))
+      toast.warning(`Took the first ${MAX_IMPORT_ROWS} lines and added ${courses.length + studyBlocks.length} item(s). ${leftOver.length} line(s) are left in the box. Import again to add them.`)
+    } else if (errors.length === 0) {
       toast.success(`Added ${courses.length} course event(s) and ${studyBlocks.length} study block(s)`)
       setTextInput("")
       setTextResult(null)
@@ -148,7 +215,11 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
   }
 
   // ---- Quick add ----
+  const quickTimeProblem =
+    quickCourse.startTime && quickCourse.endTime ? timeRangeProblem(quickCourse.startTime, quickCourse.endTime) : null
+
   const handleQuickCourseAdd = () => {
+    if (quickTimeProblem) return
     const base: Omit<CourseEvent, "id" | "day"> = {
       title: quickCourse.title || quickCourse.courseCode,
       courseCode: quickCourse.courseCode,
@@ -178,33 +249,45 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
   // ---- Smart paste ----
   const handleSmartDetect = () => {
-    const detected = parseSmartText(smartInput)
+    const { detected, unread } = readSmartResult(smartInput, parseSmartText(smartInput))
+    setSmartUnread(unread)
     if (detected.length === 0) {
       toast.error("Couldn't detect any courses — try the Bulk or Quick tabs")
       setSmartRows([])
+      setSmartLeftOver([])
       return
     }
-    setSmartRows(
-      detected.map((d) => ({
-        include: true,
-        courseCode: d.courseCode,
-        title: d.title,
-        daysText: d.days.join(", "),
-        startCT: d.startCT,
-        endCT: d.endCT,
-        location: d.location,
-        type: d.type,
-        confidence: d.confidence,
-      })),
-    )
+    const rows: EditableRow[] = detected.slice(0, MAX_IMPORT_ROWS).map((d) => ({
+      include: true,
+      courseCode: d.courseCode,
+      title: d.title,
+      daysText: d.days.join(", "),
+      startCT: d.startCT,
+      endCT: d.endCT,
+      location: d.location,
+      instructor: d.instructor ?? "",
+      type: d.type,
+      confidence: d.confidence,
+    }))
+    // A row pasted twice starts unticked; the visitor can tick it back.
+    for (const index of findDuplicateRows(rows).keys()) {
+      const row = rows[index]
+      if (row) row.include = false
+    }
+    setSmartRows(rows)
+    setSmartLeftOver(detected.slice(MAX_IMPORT_ROWS).map((d) => d.raw))
   }
 
   const updateRow = (i: number, patch: Partial<EditableRow>) => {
     setSmartRows((rows) => rows?.map((r, idx) => (idx === i ? { ...r, ...patch } : r)) ?? null)
   }
 
+  const rowTimeProblems = (smartRows ?? []).map((row) => timeRangeProblem(row.startCT, row.endCT))
+  const rowsNeedingTime = (smartRows ?? []).filter((row, i) => row.include && rowTimeProblems[i]).length
+  const duplicateRows = findDuplicateRows(smartRows ?? [])
+
   const handleSmartImport = () => {
-    if (!smartRows) return
+    if (!smartRows || rowsNeedingTime > 0) return
     const courses: CourseEvent[] = []
     let skipped = 0
 
@@ -223,7 +306,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
         startCT: row.startCT,
         endCT: row.endCT,
         location: row.location,
-        instructor: "",
+        instructor: row.instructor.trim(),
       }
       courses.push(...generateRecurringEvents(base, days))
     }
@@ -239,12 +322,20 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
       description: [
         skipped > 0 ? `${skipped} row(s) skipped (no days)` : "",
         conflicts > 0 ? `⚠ ${conflicts} new conflict(s)` : "",
+        smartLeftOver.length > 0 ? `${smartLeftOver.length} more course(s) are left in the box. Detect again to review them.` : "",
       ]
         .filter(Boolean)
         .join(" · ") || undefined,
     })
-    setSmartInput("")
     setSmartRows(null)
+    setSmartUnread([])
+    if (smartLeftOver.length > 0) {
+      // Keep the courses past the limit in the box for the next round.
+      setSmartInput(smartLeftOver.join("\n"))
+      setSmartLeftOver([])
+      return
+    }
+    setSmartInput("")
     onOpenChange(false)
   }
 
@@ -306,10 +397,20 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                 <p className="text-xs text-muted-foreground">
                   Review and fix anything, then import. Rows with a red badge need attention.
                 </p>
-                {smartRows.map((row, i) => (
+                {smartLeftOver.length > 0 && (
+                  <p className="text-xs text-foreground" role="status">
+                    Showing the first {MAX_IMPORT_ROWS} of {MAX_IMPORT_ROWS + smartLeftOver.length} courses found. The other{" "}
+                    {smartLeftOver.length} stay in the box after this import, so you can add them next.
+                  </p>
+                )}
+                {smartRows.map((row, i) => {
+                  const timeProblem = row.include ? rowTimeProblems[i] ?? null : null
+                  const duplicateOf = duplicateRows.get(i)
+                  const rowName = row.courseCode || row.title || `row ${i + 1}`
+                  return (
                   <div
                     key={i}
-                    className={`rounded-lg border p-3 space-y-2 ${row.include ? "border-border" : "border-border/40 opacity-50"}`}
+                    className={`rounded-lg border p-3 space-y-2 ${row.include ? (timeProblem ? "border-destructive/60" : "border-border") : "border-border/40 opacity-50"}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-sm font-medium">
@@ -322,6 +423,11 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                         Include
                       </label>
                       <div className="flex items-center gap-2">
+                        {duplicateOf !== undefined && (
+                          <Badge variant="outline" className={`text-[10px] ${confidenceColor.medium}`}>
+                            Same as row {duplicateOf + 1}
+                          </Badge>
+                        )}
                         <Badge variant="outline" className={`text-[10px] ${confidenceColor[row.confidence]}`}>
                           {row.confidence} confidence
                         </Badge>
@@ -330,7 +436,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                           size="icon"
                           className="h-7 w-7"
                           onClick={() => setSmartRows((rows) => rows?.filter((_, idx) => idx !== i) ?? null)}
-                          aria-label="Remove row"
+                          aria-label={`Remove ${rowName}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>
@@ -341,18 +447,21 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                         value={row.courseCode}
                         onChange={(e) => updateRow(i, { courseCode: e.target.value })}
                         placeholder="Code"
+                        aria-label={`Course code, row ${i + 1}`}
                         className="text-sm"
                       />
                       <Input
                         value={row.title}
                         onChange={(e) => updateRow(i, { title: e.target.value })}
                         placeholder="Title"
+                        aria-label={`Title, row ${i + 1}`}
                         className="text-sm col-span-1 sm:col-span-2"
                       />
                       <Input
                         value={row.daysText}
                         onChange={(e) => updateRow(i, { daysText: e.target.value })}
                         placeholder="Days (MWF)"
+                        aria-label={`Days, row ${i + 1}`}
                         className="text-sm"
                       />
                       <Input
@@ -360,6 +469,8 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                         onChange={(e) => updateRow(i, { startCT: e.target.value })}
                         placeholder="Start"
                         type="time"
+                        aria-label={`Start time, row ${i + 1}`}
+                        aria-invalid={!!timeProblem}
                         className="text-sm"
                       />
                       <Input
@@ -367,21 +478,55 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                         onChange={(e) => updateRow(i, { endCT: e.target.value })}
                         placeholder="End"
                         type="time"
+                        aria-label={`End time, row ${i + 1}`}
+                        aria-invalid={!!timeProblem}
                         className="text-sm"
                       />
                       <Input
                         value={row.location}
                         onChange={(e) => updateRow(i, { location: e.target.value })}
                         placeholder="Location"
-                        className="text-sm col-span-2 sm:col-span-3"
+                        aria-label={`Location, row ${i + 1}`}
+                        className="text-sm col-span-2 sm:col-span-2"
+                      />
+                      <Input
+                        value={row.instructor}
+                        onChange={(e) => updateRow(i, { instructor: e.target.value })}
+                        placeholder="Instructor"
+                        aria-label={`Instructor, row ${i + 1}`}
+                        className="text-sm col-span-2 sm:col-span-1"
                       />
                     </div>
+                    <FieldError message={timeProblem} />
                   </div>
-                ))}
-                <Button onClick={handleSmartImport}>
+                  )
+                })}
+                {rowsNeedingTime > 0 && (
+                  <p className="text-xs text-destructive" role="status">
+                    {rowsNeedingTime === 1 ? "1 row needs its" : `${rowsNeedingTime} rows need their`} times fixed before importing. Fix
+                    the times or untick the row.
+                  </p>
+                )}
+                <Button onClick={handleSmartImport} disabled={rowsNeedingTime > 0}>
                   <CheckCircle2 className="w-4 h-4 mr-1.5" />
                   Import {smartRows.filter((r) => r.include).length} course(s)
                 </Button>
+              </div>
+            )}
+            {smartRows && smartUnread.length > 0 && (
+              <div className="space-y-1 text-xs text-muted-foreground">
+                <p>
+                  {smartUnread.length === 1 ? "1 line wasn't read as a course" : `${smartUnread.length} lines weren't read as courses`}.
+                  Add these with Quick Add if you need them.
+                </p>
+                <ul className="max-h-32 overflow-y-auto rounded-md border border-border/50 p-2 font-mono space-y-0.5">
+                  {smartUnread.slice(0, 50).map((item) => (
+                    <li key={`${item.line}-${item.text}`} className="truncate" title={item.text}>
+                      Line {item.line}: {item.text}
+                    </li>
+                  ))}
+                  {smartUnread.length > 50 && <li>…and {smartUnread.length - 50} more</li>}
+                </ul>
               </div>
             )}
             {smartRows && smartRows.length === 0 && (
@@ -420,6 +565,12 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   Added {textResult.courses} course event(s) and {textResult.studyBlocks} study block(s)
                 </div>
+                {textResult.leftOver > 0 && (
+                  <div className="flex items-center gap-2 text-foreground">
+                    <AlertTriangle className="w-4 h-4 text-amber-500" />
+                    Took the first {MAX_IMPORT_ROWS} lines. {textResult.leftOver} line(s) are left in the box. Import again to add them.
+                  </div>
+                )}
                 {textResult.conflicts > 0 && (
                   <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
                     <AlertTriangle className="w-4 h-4" />
@@ -509,9 +660,11 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                   type="time"
                   value={quickCourse.endTime}
                   onChange={(e) => setQuickCourse((prev) => ({ ...prev, endTime: e.target.value }))}
+                  aria-invalid={!!quickTimeProblem}
                 />
               </div>
             </div>
+            <FieldError message={quickTimeProblem} />
 
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -580,7 +733,8 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                 !quickCourse.courseCode ||
                 !quickCourse.startTime ||
                 !quickCourse.endTime ||
-                quickCourse.days.length === 0
+                quickCourse.days.length === 0 ||
+                !!quickTimeProblem
               }
             >
               Add Course

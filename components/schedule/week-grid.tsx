@@ -8,6 +8,8 @@ import { MobileDayView } from "./mobile-day-view"
 import { getConflictingEventIds } from "@/lib/conflict-utils"
 import { eventMatchesSearch } from "./search-filter"
 import { DAYS } from "@/lib/constants"
+import { useCurrentTime } from "@/hooks/use-current-time"
+import { localIsoDay } from "@/lib/local-days"
 
 interface WeekGridProps {
   events: ScheduleEvent[]
@@ -39,12 +41,12 @@ interface WeekInfo {
 }
 
 // Dates + label for the displayed semester week (shifted by weekOffset), or null if no semester.
-function getWeekInfo(semester: SemesterDates | null | undefined, weekOffset: number): WeekInfo | null {
-  if (!semester?.startDate) return null
+// `todayIso` is the visitor's local date, so the week moves on at local midnight.
+function getWeekInfo(semester: SemesterDates | null | undefined, weekOffset: number, todayIso: string | null): WeekInfo | null {
+  if (!semester?.startDate || !todayIso) return null
   const start = toDate(semester.startDate)
   const end = semester.endDate ? toDate(semester.endDate) : null
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = toDate(todayIso)
   let anchor = today
   if (today < start) anchor = start
   else if (end && today > end) anchor = end
@@ -75,7 +77,9 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
     setWeekOffset(0)
   }
 
-  const weekInfo = React.useMemo(() => getWeekInfo(semester, weekOffset), [semester, weekOffset])
+  const now = useCurrentTime()
+  const todayIso = now ? localIsoDay(now) : null
+  const weekInfo = React.useMemo(() => getWeekInfo(semester, weekOffset, todayIso), [semester, weekOffset, todayIso])
   const weekDates = weekInfo?.dates ?? null
 
   // Compute conflicts once for the whole grid (was previously recomputed per day column).
@@ -134,9 +138,9 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
 
         <div className="glass-card rounded-lg overflow-hidden scale-in">
           <div className="overflow-x-auto" data-png-scroll-region>
-            <div className="grid grid-cols-8 min-h-[600px] min-w-[800px]">
+            <div className="grid grid-cols-[64px_repeat(7,minmax(78px,1fr))] min-h-[600px] min-w-[616px]">
               {/* Time axis */}
-              <div className="border-r border-border/50 bg-secondary/40 min-w-[80px]">
+              <div className="border-r border-border/50 bg-secondary/40">
                 <TimeAxis />
               </div>
 
@@ -146,7 +150,7 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
                 return (
                   <div
                     key={day}
-                    className="border-r border-border/50 last:border-r-0 min-w-[100px] hover:bg-secondary/20 transition-colors duration-300"
+                    className="border-r border-border/50 last:border-r-0 min-w-0 hover:bg-secondary/20 transition-colors duration-300"
                     style={{ animationDelay: `${index * 0.1}s` }}
                   >
                     <DayColumn

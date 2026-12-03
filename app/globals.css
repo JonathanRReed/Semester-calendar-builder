@@ -81,7 +81,10 @@
   --secondary: var(--rp-highlight-low);
   --secondary-foreground: var(--rp-text);
   --muted: var(--rp-highlight-med);
-  --muted-foreground: var(--rp-subtle);
+  /* Dawn subtle (#797593) mixed halfway to Dawn text (#575279): small text reaches 4.5:1. */
+  --muted-foreground: #686486;
+  /* Dawn iris (#907aa9) taken 60% toward Dawn text: iris-colored small text at 4.5:1. */
+  --iris-text: #6e628c;
   --accent: var(--rp-rose);
   --accent-foreground: #fffaf3;
   --destructive: var(--rp-love);
@@ -155,7 +158,9 @@
   --secondary: var(--rp-highlight-low);
   --secondary-foreground: var(--rp-text);
   --muted: var(--rp-highlight-med);
-  --muted-foreground: var(--rp-subtle);
+  /* Night subtle (#908caa) with 15% Night text (#e0def4): holds 4.5:1 on tinted cards. */
+  --muted-foreground: #9c98b5;
+  --iris-text: var(--rp-iris);
   --accent: var(--rp-rose);
   --accent-foreground: var(--rp-base);
   --destructive: var(--rp-love);
@@ -460,6 +465,13 @@ select,
 }
 .scale-in {
   animation: scb-scale-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* The PNG export draws a copy of the grid, where entrance animations would restart
+   at opacity 0. Export marks the grid with this attribute while it captures. */
+[data-png-capture],
+[data-png-capture] * {
+  animation: none !important;
+  transition: none !important;
 }
 .slide-up {
   animation: scb-slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;

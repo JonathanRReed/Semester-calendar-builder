@@ -25,8 +25,9 @@ export function QuickHelp({ className }: QuickHelpProps) {
                 size="sm"
                 onClick={() => setIsOpen(true)}
                 className={`text-xs h-7 gap-1.5 text-muted-foreground hover:text-foreground ${className}`}
+                aria-label="How it works"
             >
-                <Info className="w-3.5 h-3.5" />
+                <Info className="w-3.5 h-3.5" aria-hidden />
                 <span className="hidden sm:inline">How it works</span>
             </Button>
 

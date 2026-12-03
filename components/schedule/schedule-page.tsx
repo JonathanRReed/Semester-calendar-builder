@@ -4,17 +4,16 @@ import { useState, useEffect, useRef, lazy, Suspense, useCallback, useMemo } fro
 import { Plus, Sparkles, Menu, X, SlidersHorizontal, RotateCcw, Printer, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
-import type { CourseEvent, StudyBlock, FilterType, ScheduleEvent, ImportantDate, SemesterDates, DayOfWeek } from "@/types/schedule"
+import type { CourseEvent, StudyBlock, FilterType, ScheduleEvent, ImportantDate, DayOfWeek } from "@/types/schedule"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import {
   saveScheduleData,
   loadScheduleData,
   clearScheduleData,
-  ensureScheduleInitialized,
   resetScheduleData,
   saveLastExportTimestamp,
 } from "@/lib/schedule-utils"
-import { generateJSONBackup } from "@/lib/export-utils"
+import { loadInitialSchedule, uniqueById, writeRestoredSchedule } from "@/lib/schedule-startup"
 import type { StoredSchedule } from "@/lib/schedule-utils"
 import { WeekGrid } from "@/components/schedule/week-grid"
 import { ExportMenu } from "@/components/schedule/export-menu"
@@ -27,7 +26,7 @@ import { BackupReminder } from "@/components/schedule/backup-reminder"
 import { CreditsDisplay } from "@/components/schedule/credits-display"
 import { useKeyboardShortcuts } from "@/components/schedule/keyboard-shortcuts"
 import { EmptyState } from "@/components/schedule/empty-state"
-import { SemesterWeekIndicator, SemesterSettingsDialog, loadSemesterDates, saveSemesterDates } from "@/components/schedule/semester-settings"
+import { SemesterWeekIndicator, SemesterSettingsDialog } from "@/components/schedule/semester-settings"
 import { QuickHelp } from "@/components/schedule/quick-help"
 import { HowItWorks } from "@/components/schedule/how-it-works"
 import { ViewToggle, type ViewMode } from "@/components/schedule/view-toggle"
@@ -40,38 +39,6 @@ const EditEventDialog = lazy(() => import("@/components/schedule/edit-event-dial
 const AddEventDialog = lazy(() => import("@/components/schedule/add-event-dialog").then(mod => ({ default: mod.AddEventDialog })))
 const OnboardingGuideDialog = lazy(() => import("@/components/schedule/onboarding-guide-dialog").then(mod => ({ default: mod.OnboardingGuideDialog })))
 
-
-const canonicalizeById = <T extends { id: string }>(items: T[]) =>
-  JSON.stringify(
-    [...items]
-      .map((item) => ({ ...item }))
-      .sort((a, b) => a.id.localeCompare(b.id)),
-  )
-
-const SEED_COURSE_SIGNATURE = canonicalizeById(SEED_COURSES)
-const SEED_STUDY_SIGNATURE = canonicalizeById(SEED_STUDY_BLOCKS)
-const SEED_DATES_SIGNATURE = canonicalizeById(IMPORTANT_DATES)
-
-const matchesSeedSchedule = (
-  courses: CourseEvent[],
-  studyBlocks: StudyBlock[],
-  importantDates: ImportantDate[],
-) =>
-  canonicalizeById(courses) === SEED_COURSE_SIGNATURE &&
-  canonicalizeById(studyBlocks) === SEED_STUDY_SIGNATURE &&
-  canonicalizeById(importantDates) === SEED_DATES_SIGNATURE
-
-const uniqueById = <T extends { id: string }>(items: T[]) => {
-  const seen = new Set<string>()
-  const result: T[] = []
-  for (const item of items) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id)
-      result.push(item)
-    }
-  }
-  return result
-}
 
 const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]) => {
   if (incoming.length === 0) return existing
@@ -137,63 +104,61 @@ export default function SchedulePage() {
   const [semesterDates, setSemesterDates] = useState<{ startDate: string; endDate: string } | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>("week")
 
+  // Add Event and Semester Dates open from page state, not a DialogTrigger, so
+  // remember the control that opened them and give it focus back on close.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const rememberOpener = useCallback(() => {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }, [])
+  const openAddDialog = useCallback(() => {
+    rememberOpener()
+    setIsAddDialogOpen(true)
+  }, [rememberOpener])
+  const openSemesterSettings = useCallback(() => {
+    rememberOpener()
+    setIsSemesterSettingsOpen(true)
+  }, [rememberOpener])
+  const restoreFocus = (event: Event) => {
+    const opener = returnFocusRef.current
+    returnFocusRef.current = null
+    if (opener?.isConnected && opener !== document.body) {
+      event.preventDefault()
+      opener.focus()
+    }
+  }
+
   // Refs for quick actions
   const dataManagementRef = useRef<DataManagementHandle>(null)
   const exportMenuRef = useRef<HTMLButtonElement>(null)
 
-  // Load data on mount
+  // Load data on mount. Saved arrays come back exactly as written (see loadInitialSchedule).
+  const loadedRef = useRef<StoredSchedule | null>(null)
   useEffect(() => {
-    ensureScheduleInitialized()
-    const {
-      courses: savedCourses,
-      studyBlocks: savedStudyBlocks,
-      importantDates: savedImportantDates,
-    } = loadScheduleData()
-
-    if (matchesSeedSchedule(savedCourses, savedStudyBlocks, savedImportantDates)) {
-      const blank = resetScheduleData()
-      setCourses(blank.courses)
-      setStudyBlocks(blank.studyBlocks)
-      setImportantDates(blank.importantDates)
-      setIsLoaded(true)
-      return
-    }
-
-    if (savedCourses.length === 0 && savedStudyBlocks.length === 0 && savedImportantDates.length === 0) {
-      setCourses([])
-      setStudyBlocks([])
-      setImportantDates([])
-      saveScheduleData([], [], [])
-    } else {
-      const normalizedCourses = uniqueById(savedCourses)
-      const normalizedStudyBlocks = uniqueById(savedStudyBlocks)
-      const hasStoredImportantDates = savedImportantDates.length > 0
-      const normalizedImportantDates = hasStoredImportantDates
-        ? uniqueById(savedImportantDates)
-        : normalizedCourses.length > 0 || normalizedStudyBlocks.length > 0
-          ? IMPORTANT_DATES
-          : []
-
-      setCourses(normalizedCourses)
-      setStudyBlocks(normalizedStudyBlocks)
-      setImportantDates(normalizedImportantDates)
-
-      if (!hasStoredImportantDates && normalizedImportantDates.length > 0) {
-        saveScheduleData(normalizedCourses, normalizedStudyBlocks, normalizedImportantDates)
-      }
-    }
-
+    const saved = loadInitialSchedule()
+    loadedRef.current = saved
+    setCourses(saved.courses)
+    setStudyBlocks(saved.studyBlocks)
+    setImportantDates(saved.importantDates)
+    setSemesterDates(saved.semesterDates)
     setIsLoaded(true)
-
-    // Load semester dates
-    const savedDates = loadSemesterDates()
-    if (savedDates) {
-      setSemesterDates(savedDates)
-    }
   }, [])
 
   // Auto-save when data changes (debounced) — surface storage failures instead of losing data silently.
   useEffect(() => {
+    if (!isLoaded) return
+    // Nothing to save until something changes after loading.
+    const loaded = loadedRef.current
+    if (
+      loaded &&
+      loaded.courses === courses &&
+      loaded.studyBlocks === studyBlocks &&
+      loaded.importantDates === importantDates &&
+      loaded.semesterDates === semesterDates
+    ) {
+      return
+    }
+    // After the first change every state is saved, including an Undo back to the loaded one.
+    loadedRef.current = null
     if (isLoaded) {
       const timeoutId = setTimeout(() => {
         // Pass semesterDates explicitly so React state is the source of truth (fixes
@@ -300,8 +265,8 @@ export default function SchedulePage() {
   // Click an empty grid slot → open Add dialog prefilled with that day + time.
   const handleCreateAt = useCallback((day: string, startCT: string, endCT: string) => {
     setAddPrefill({ day: day as DayOfWeek, startCT, endCT })
-    setIsAddDialogOpen(true)
-  }, [])
+    openAddDialog()
+  }, [openAddDialog])
 
   // Drag an event to a new time (or resize it) on the grid.
   const handleUpdateEventTime = useCallback(
@@ -413,7 +378,7 @@ export default function SchedulePage() {
 
   // Keyboard shortcuts
   useKeyboardShortcuts({
-    onAddEvent: () => setIsAddDialogOpen(true),
+    onAddEvent: () => openAddDialog(),
     onExport: handleExport,
     onShowGuide: () => setIsGuideOpen(true),
     onUndo: handleUndo,
@@ -446,15 +411,25 @@ export default function SchedulePage() {
     toast.success("Example semester loaded. Tweak anything or replace it with your own schedule.")
   }
 
-  const handleSemesterRestore = useCallback((dates: SemesterDates | null) => {
-    saveSemesterDates(dates)
-    setSemesterDates(dates)
-  }, [])
-
-  const handleStartNewSchedule = () => {
+  // Replace everything with a checked backup. Storage is written first, in one go;
+  // the page changes only when that write succeeded.
+  const handleRestoreBackup = useCallback((restored: StoredSchedule) => {
+    const result = writeRestoredSchedule(restored)
+    if (!result.ok) return false
     captureUndo()
+    setCourses(restored.courses)
+    setStudyBlocks(restored.studyBlocks)
+    setImportantDates(restored.importantDates)
+    setSemesterDates(restored.semesterDates)
+    return true
+  }, [captureUndo])
+
+  const startNewSchedule = async () => {
     // Back up whatever the user currently has BEFORE wiping it.
     const hadData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0
+    // The export code loads on first use; it is fetched before anything is cleared.
+    const { generateJSONBackup } = await import("@/lib/export-utils")
+    captureUndo()
     if (hadData) {
       const snapshot = generateJSONBackup([...courses, ...studyBlocks], importantDates, semesterDates)
       const blob = new Blob([snapshot], { type: "application/json" })
@@ -478,7 +453,21 @@ export default function SchedulePage() {
       hadData
         ? "Started a new schedule. A backup of your previous schedule was downloaded."
         : "Started a new schedule.",
+      hadData ? { action: { label: "Undo", onClick: handleUndo } } : undefined,
     )
+  }
+
+  // Same confirmation as Clear All Data: nothing is wiped on a single click.
+  const handleStartNewSchedule = () => {
+    const hasData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0 || semesterDates !== null
+    if (!hasData) {
+      void startNewSchedule()
+      return
+    }
+    toast.warning("Start a new schedule? This clears the current one. A backup file downloads first.", {
+      action: { label: "Start New", onClick: () => void startNewSchedule() },
+      cancel: { label: "Cancel", onClick: () => {} },
+    })
   }
 
   const allEvents = useMemo(() => [...courses, ...studyBlocks], [courses, studyBlocks])
@@ -487,7 +476,7 @@ export default function SchedulePage() {
   const headerPanelClasses = [
     isMenuOpen ? "grid" : "hidden",
     showHeaderPanels ? "sm:grid" : "sm:hidden",
-    "gap-3 sm:gap-4 transition-all duration-300 lg:grid-cols-2",
+    "grid-cols-1 [&>*]:min-w-0 gap-3 sm:gap-4 transition-all duration-300 lg:grid-cols-2",
   ].join(" ")
 
   // NOTE: this branch is what `next build` writes into out/index.html, because
@@ -558,7 +547,7 @@ export default function SchedulePage() {
                 <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-foreground">Semester Calendar Builder</h1>
                   <CreditsDisplay courses={courses} />
-                  <SemesterWeekIndicator onOpenSettings={() => setIsSemesterSettingsOpen(true)} />
+                  <SemesterWeekIndicator dates={semesterDates} onOpenSettings={() => openSemesterSettings()} />
                   <QuickHelp />
                 </div>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-2 flex items-center gap-2 flex-wrap">
@@ -607,7 +596,8 @@ export default function SchedulePage() {
                   <DataManagement
                     ref={dataManagementRef}
                     onDataUpdate={handleDataUpdate}
-                    onSemesterRestore={handleSemesterRestore}
+                    onRestoreBackup={handleRestoreBackup}
+                    onUndo={handleUndo}
                     existingEvents={allEvents}
                   />
                   <Button
@@ -645,7 +635,7 @@ export default function SchedulePage() {
                     <span className="xs:hidden">New</span>
                   </Button>
                   <Button
-                    onClick={() => setIsAddDialogOpen(true)}
+                    onClick={() => openAddDialog()}
                     size="sm"
                     className="w-full sm:w-auto"
                     aria-label="Add new event or study block"
@@ -659,7 +649,7 @@ export default function SchedulePage() {
                     events={allEvents}
                     importantDates={importantDates}
                     semester={semesterDates}
-                    onSetupSemester={() => setIsSemesterSettingsOpen(true)}
+                    onSetupSemester={() => openSemesterSettings()}
                   />
                   <Button
                     onClick={() => window.print()}
@@ -679,7 +669,7 @@ export default function SchedulePage() {
                   <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                     Filter Events
                   </span>
-                  <div className="flex flex-nowrap sm:flex-wrap gap-2 sm:gap-3 min-w-max sm:min-w-0 overflow-x-auto sm:overflow-visible pr-1">
+                  <div className="flex flex-wrap gap-2 sm:gap-3 pr-1">
                     {(["all", "inperson", "online", "study", "exam"] as FilterType[]).map((filter) => (
                       <Button
                         key={filter}
@@ -700,11 +690,11 @@ export default function SchedulePage() {
         </div>
       </header>
       <main id="main-content" className="main-content p-3 sm:p-4 pb-20 sm:pb-4">
-        <div className="schedule-container max-w-7xl mx-auto grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(240px,0.9fr)] lg:items-start">
+        <div className="schedule-container max-w-7xl mx-auto grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,0.8fr)] lg:items-start">
           <div className="lg:col-span-2 space-y-4">
             <OnboardingBanner
               hasEvents={hasEvents}
-              onAddEvent={() => setIsAddDialogOpen(true)}
+              onAddEvent={() => openAddDialog()}
               onManageData={() => dataManagementRef.current?.openMenu()}
               onLoadExample={handleLoadExample}
             />
@@ -727,7 +717,7 @@ export default function SchedulePage() {
 
             <div className="block sm:hidden scale-in">
               <QuickActions
-                onAddEvent={() => setIsAddDialogOpen(true)}
+                onAddEvent={() => openAddDialog()}
                 onExport={() => exportMenuRef.current?.click()}
                 onImport={() => dataManagementRef.current?.triggerFileImport()}
                 onStartNewSchedule={handleStartNewSchedule}
@@ -737,7 +727,7 @@ export default function SchedulePage() {
               />
             </div>
 
-            <div id="schedule-grid" role="region" aria-label="Schedule view" className="relative scale-in">
+            <div id="schedule-grid" role="region" aria-label="Schedule view" className="relative scale-in bg-background">
               {/* View toggle and section header */}
               {hasEvents && (
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
@@ -746,7 +736,7 @@ export default function SchedulePage() {
                       currentView={viewMode}
                       onViewChange={setViewMode}
                       hasSemesterDates={!!semesterDates?.startDate && !!semesterDates?.endDate}
-                      onSetupSemester={() => setIsSemesterSettingsOpen(true)}
+                      onSetupSemester={() => openSemesterSettings()}
                     />
                     {viewMode === "week" && (
                       <SearchFilter events={allEvents} searchTerm={searchTerm} onSearchChange={setSearchTerm} />
@@ -764,7 +754,7 @@ export default function SchedulePage() {
               {/* View content */}
               {!hasEvents ? (
                 <EmptyState
-                  onAddEvent={() => setIsAddDialogOpen(true)}
+                  onAddEvent={() => openAddDialog()}
                   onLoadExample={handleLoadExample}
                 />
               ) : viewMode === "week" ? (
@@ -788,7 +778,7 @@ export default function SchedulePage() {
               ) : (
                 <div className="text-center py-12">
                   <p className="text-muted-foreground mb-4">Set your semester dates to see the semester view</p>
-                  <Button onClick={() => setIsSemesterSettingsOpen(true)}>
+                  <Button onClick={() => openSemesterSettings()}>
                     Set Semester Dates
                   </Button>
                 </div>
@@ -839,7 +829,7 @@ export default function SchedulePage() {
           <aside className="space-y-4 sm:space-y-5 lg:space-y-6">
             <div className="hidden lg:block scale-in">
               <QuickActions
-                onAddEvent={() => setIsAddDialogOpen(true)}
+                onAddEvent={() => openAddDialog()}
                 onExport={() => exportMenuRef.current?.click()}
                 onImport={() => dataManagementRef.current?.triggerFileImport()}
                 onStartNewSchedule={handleStartNewSchedule}
@@ -899,6 +889,7 @@ export default function SchedulePage() {
           onAddMultiple={handleAddMultipleEvents}
           existingEvents={allEvents}
           prefill={addPrefill}
+          onCloseAutoFocus={restoreFocus}
         />
       </Suspense>
 
@@ -907,7 +898,7 @@ export default function SchedulePage() {
           open={isGuideOpen}
           onOpenChange={setIsGuideOpen}
           onLoadExample={handleLoadExample}
-          onAddEvent={() => setIsAddDialogOpen(true)}
+          onAddEvent={() => openAddDialog()}
           onManageData={() => dataManagementRef.current?.openMenu()}
         />
       </Suspense>
@@ -917,6 +908,7 @@ export default function SchedulePage() {
         onClose={() => setIsSemesterSettingsOpen(false)}
         onSave={setSemesterDates}
         currentDates={semesterDates}
+        onCloseAutoFocus={restoreFocus}
       />
 
       <HowItWorks />

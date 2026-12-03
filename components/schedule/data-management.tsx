@@ -11,14 +11,25 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Database, Upload, RotateCcw, Plus } from "lucide-react"
-import { BulkInputDialog } from "./bulk-input-dialog"
-import { parseCSVToSchedule, parseICSToSchedule, parseJSONBackup } from "@/lib/import-utils"
+
+// Import code and the Add Semester Info dialog load on first use. The menu opening
+// starts the download, so they are ready by the time an item is picked.
+const loadBulkDialog = () => import("./bulk-input-dialog")
+const BulkInputDialog = React.lazy(() => loadBulkDialog().then((mod) => ({ default: mod.BulkInputDialog })))
+const loadImporters = () => Promise.all([import("@/lib/import-utils"), import("@/lib/backup-restore")])
+const preloadImportCode = () => {
+  void loadBulkDialog()
+  void loadImporters()
+}
+import type { StoredSchedule } from "@/lib/schedule-utils"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
-import type { CourseEvent, StudyBlock, ImportantDate, SemesterDates, ScheduleEvent } from "@/types/schedule"
+import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent } from "@/types/schedule"
 
 interface DataManagementProps {
   onDataUpdate: (data: { courses: CourseEvent[]; studyBlocks: StudyBlock[]; importantDates: ImportantDate[]; mode?: "append" | "replace" }) => void
-  onSemesterRestore?: (dates: SemesterDates | null) => void
+  /** Store a checked backup in one write; returns false when storage refused it. */
+  onRestoreBackup: (schedule: StoredSchedule) => boolean
+  onUndo?: () => void
   existingEvents?: ScheduleEvent[]
 }
 
@@ -31,11 +42,12 @@ export type DataManagementHandle = {
 }
 
 export const DataManagement = React.forwardRef<DataManagementHandle, DataManagementProps>(function DataManagement(
-  { onDataUpdate, onSemesterRestore, existingEvents = [] }: DataManagementProps,
+  { onDataUpdate, onRestoreBackup, onUndo, existingEvents = [] }: DataManagementProps,
   ref,
 ) {
   const [bulkInputOpen, setBulkInputOpen] = React.useState(false)
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const [bulkMounted, setBulkMounted] = React.useState(false)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const importInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -47,28 +59,42 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
     if (!file) return
 
     const reader = new FileReader()
-    reader.addEventListener("load", (e) => {
+    reader.addEventListener("load", async (e) => {
       const content = e.target?.result as string
       const name = file.name.toLowerCase()
+      let importers: Awaited<ReturnType<typeof loadImporters>>
+      try {
+        importers = await loadImporters()
+      } catch {
+        toast.error("Couldn't load the importer. Check your connection and try again.")
+        return
+      }
+      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile }] = importers
 
       // JSON backup → full restore (replace everything, incl. semester dates).
+      // Checked first: a file that isn't a usable backup changes nothing.
       if (name.endsWith(".json")) {
-        const backup = parseJSONBackup(content)
-        if (!backup) {
-          toast.error("That JSON file isn't a recognizable schedule backup")
+        const check = checkBackupFile(content)
+        if (!check.ok) {
+          toast.error(check.reason)
           return
         }
-        onDataUpdate({
-          courses: backup.courses,
-          studyBlocks: backup.studyBlocks,
-          importantDates: backup.importantDates,
-          mode: "replace",
-        })
-        // Always apply the backup's semester dates (including null) so a no-semester
-        // backup clears any previously stored term instead of leaving it attached.
-        if (onSemesterRestore) onSemesterRestore(backup.semesterDates ?? null)
-        const total = backup.courses.length + backup.studyBlocks.length + backup.importantDates.length
-        toast.success(`Restored backup: ${total} item${total === 1 ? "" : "s"} from ${file.name}`)
+        if (!onRestoreBackup(check.schedule)) {
+          toast.error("Couldn't restore the backup", {
+            description: "Browser storage is full or blocked, so your schedule was not changed.",
+          })
+          return
+        }
+        const restoredText = `Restored ${check.restored} item${check.restored === 1 ? "" : "s"} from ${file.name}`
+        const undo = onUndo ? { action: { label: "Undo", onClick: onUndo } } : {}
+        if (check.skipped > 0 || check.reasons.length > 0) {
+          toast.warning(check.skipped > 0 ? `${restoredText}. Skipped ${check.skipped}.` : restoredText, {
+            description: `Skipped because ${check.reasons.join(", ")}.`,
+            ...undo,
+          })
+        } else {
+          toast.success(restoredText, undo)
+        }
         return
       }
 
@@ -156,6 +182,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       },
       openBulkInput: () => {
         setMenuOpen(false)
+        setBulkMounted(true)
         setBulkInputOpen(true)
       },
       triggerFileImport: () => {
@@ -176,6 +203,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
   const handleOpenBulkInput = React.useCallback(() => {
     setMenuOpen(false)
+    setBulkMounted(true)
     setBulkInputOpen(true)
   }, [])
 
@@ -186,7 +214,13 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
   return (
     <>
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenu
+        open={menuOpen}
+        onOpenChange={(open) => {
+          if (open) preloadImportCode()
+          setMenuOpen(open)
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button ref={triggerRef} variant="outline" size="sm" aria-expanded={menuOpen}>
             <Database className="w-4 h-4 mr-2" />
@@ -232,12 +266,16 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
       <input ref={importInputRef} type="file" accept=".csv,.ics,.json" onChange={handleFileImport} className="hidden" />
 
-      <BulkInputDialog
-        open={bulkInputOpen}
-        onOpenChange={setBulkInputOpen}
-        onImport={onDataUpdate}
-        existingEvents={existingEvents}
-      />
+      {(bulkInputOpen || bulkMounted) && (
+        <React.Suspense fallback={null}>
+          <BulkInputDialog
+            open={bulkInputOpen}
+            onOpenChange={setBulkInputOpen}
+            onImport={onDataUpdate}
+            existingEvents={existingEvents}
+          />
+        </React.Suspense>
+      )}
     </>
   )
 })

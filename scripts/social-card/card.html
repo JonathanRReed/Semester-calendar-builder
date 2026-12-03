@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Semester Calendar Builder social card</title>
+<style>
+  @font-face { font-family: "Nebula Sans"; font-weight: 400; src: url("../../public/fonts/NebulaSans-Book.woff2") format("woff2"); }
+  @font-face { font-family: "Nebula Sans"; font-weight: 700; src: url("../../public/fonts/NebulaSans-Bold.woff2") format("woff2"); }
+  /* Rosé Pine Dawn */
+  :root { --base: #faf4ed; --surface: #fffaf3; --overlay: #f2e9e1; --text: #575279; --muted: #686486; --hl: #dfdad9; }
+  html, body { margin: 0; }
+  body {
+    width: 1200px; height: 630px; overflow: hidden; box-sizing: border-box;
+    background: var(--base); color: var(--text); font-family: "Nebula Sans", sans-serif;
+    display: flex; align-items: center; gap: 72px; padding: 0 96px;
+  }
+  .icon { width: 330px; height: 330px; flex: none; border-radius: 72px; box-shadow: 0 2px 0 var(--hl), 0 24px 48px rgb(87 82 121 / 0.18); }
+  h1 { margin: 0; font-size: 84px; line-height: 0.98; font-weight: 700; letter-spacing: -0.02em; }
+  p { margin: 32px 0 0; font-size: 32px; line-height: 1.3; color: var(--muted); }
+</style>
+</head>
+<body>
+  <img class="icon" src="../../public/favicon-512x512.png" alt="">
+  <div>
+    <h1>Semester<br>Calendar<br>Builder</h1>
+    <p>Saves in this browser as you go.<br>No account.</p>
+  </div>
+</body>
+</html>

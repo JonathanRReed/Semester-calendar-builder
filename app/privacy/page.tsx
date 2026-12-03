@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Footer } from '@/components/footer'
-import { LOGO_ASSETS } from '@/lib/assets'
+import { SOCIAL_CARD } from '@/lib/social-card'
 
 export const metadata: Metadata = {
   title: 'Privacy Policy for Semester Calendar Builder',
@@ -14,12 +14,7 @@ export const metadata: Metadata = {
     title: 'Privacy Policy for Semester Calendar Builder',
     description: 'Read the Semester Calendar Builder privacy policy covering local browser storage, exports, hosting logs, and student schedule data handling.',
     images: [
-      {
-        url: LOGO_ASSETS.full,
-        width: 1200,
-        height: 630,
-        alt: 'Semester Calendar Builder visual planner interface',
-      },
+      { ...SOCIAL_CARD },
     ],
   },
 }
@@ -30,7 +25,7 @@ export default function PrivacyPage() {
       <section className="mx-auto max-w-3xl px-6 py-16 space-y-6">
         <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Privacy</p>
         <h1 className="text-4xl font-bold tracking-tight">Privacy Policy</h1>
-        <p className="text-sm text-muted-foreground">Updated December 1, 2026</p>
+        <p className="text-sm text-muted-foreground">Updated December 2, 2026</p>
         <div className="space-y-4 text-base leading-7 text-muted-foreground">
           <p>
             Semester Calendar Builder stores schedule details in your browser. Courses, study blocks, exams, deadlines,
@@ -52,6 +47,11 @@ export default function PrivacyPage() {
             the schedule you create in the browser and are used for reliability, abuse prevention, and basic operations.
             Cloudflare Web Analytics also runs on the site for basic visit counts. It sets no cookies and never sees
             your schedule.
+          </p>
+          <p>
+            Cloudflare, the host, also runs a bot check on every page. It sends signals about your browser back to
+            Cloudflare and sets one cookie, <code>cf_clearance</code>, which lasts about a year and is shared across the
+            jonathanrreed.com sites. Nothing you type into the planner is sent.
           </p>
           <p>
             The app does not need a login to work. It does not process payments, sell student schedule data, or provide a

@@ -10,8 +10,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Mon",
     startCT: "09:30",
     endCT: "10:45",
-    location: "Engineering Hall ",
-    instructor: "Dr. Jamie ",
+    location: "Engineering Hall",
+    instructor: "Dr. Jamie",
     difficulty: 3,
     sentiment: "Hands-on labs and weekly quizzes",
   },
@@ -24,8 +24,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Mon",
     startCT: "11:00",
     endCT: "11:50",
-    location: "Science Center ",
-    instructor: "Prof. Amrita ",
+    location: "Science Center",
+    instructor: "Prof. Amrita",
     difficulty: 4,
     sentiment: "Daily practice keeps the quizzes manageable",
   },
@@ -38,8 +38,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Mon",
     startCT: "14:30",
     endCT: "15:20",
-    location: "Student Success ",
-    instructor: "Dr. Tasha  ",
+    location: "Student Success",
+    instructor: "Dr. Tasha",
     difficulty: 1,
     sentiment: "Low-stakes check-ins and campus tips",
   },
@@ -52,8 +52,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Tue",
     startCT: "09:00",
     endCT: "10:15",
-    location: "Liberal Arts ",
-    instructor: "Dr. David ",
+    location: "Liberal Arts",
+    instructor: "Dr. David",
     difficulty: 2,
     sentiment: "Workshops focus on peer feedback",
   },
@@ -66,8 +66,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Tue",
     startCT: "13:30",
     endCT: "14:45",
-    location: "Social Science ",
-    instructor: "Prof. Adrian ",
+    location: "Social Science",
+    instructor: "Prof. Adrian",
     difficulty: 2,
     sentiment: "Lecture heavy but exams come directly from slides",
   },
@@ -80,8 +80,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Tue",
     startCT: "15:00",
     endCT: "17:45",
-    location: "STEM Lab ",
-    instructor: "Jordan ",
+    location: "STEM Lab",
+    instructor: "Jordan",
     difficulty: 3,
     sentiment: "Arrive early to set up lab reports",
   },
@@ -94,8 +94,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Wed",
     startCT: "09:30",
     endCT: "10:45",
-    location: "Engineering Hall ",
-    instructor: "Dr. Jamie ",
+    location: "Engineering Hall",
+    instructor: "Dr. Jamie",
     difficulty: 3,
     sentiment: "Hands-on labs and weekly quizzes",
   },
@@ -108,7 +108,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Wed",
     startCT: "11:00",
     endCT: "11:50",
-    location: "Science Center ",
+    location: "Science Center",
   },
   {
     id: "thu-engl1302",
@@ -119,7 +119,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Thu",
     startCT: "09:00",
     endCT: "10:15",
-    location: "Liberal Arts ",
+    location: "Liberal Arts",
   },
   {
     id: "thu-psych2301",
@@ -130,7 +130,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Thu",
     startCT: "13:30",
     endCT: "14:45",
-    location: "Social Science   ",
+    location: "Social Science",
   },
   {
     id: "thu-cs101lab",
@@ -141,8 +141,8 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Thu",
     startCT: "16:00",
     endCT: "17:15",
-    location: "Innovation Lab ",
-    instructor: "Maya ",
+    location: "Innovation Lab",
+    instructor: "Maya",
     difficulty: 3,
     sentiment: "Pair programming; follow the checklist",
   },
@@ -155,7 +155,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Fri",
     startCT: "11:00",
     endCT: "11:50",
-    location: "Science Center ",
+    location: "Science Center",
   },
   {
     id: "fri-firstyear",
@@ -166,7 +166,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Fri",
     startCT: "13:00",
     endCT: "13:50",
-    location: "Student Success ",
+    location: "Student Success",
   },
   {
     id: "fri-cs101-review",
@@ -177,7 +177,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Fri",
     startCT: "15:00",
     endCT: "16:15",
-    location: "Engineering Hall ",
+    location: "Engineering Hall",
     sentiment: "Bring laptop for live coding practice",
   },
   {
@@ -202,7 +202,7 @@ export const SEED_COURSES: CourseEvent[] = [
     day: "Tue",
     startCT: "18:00",
     endCT: "19:30",
-    location: "Testing Center ",
+    location: "Testing Center",
   },
 ]
 
@@ -272,82 +272,51 @@ export const SEED_STUDY_BLOCKS: StudyBlock[] = [
   },
 ]
 
-export const IMPORTANT_DATES: ImportantDate[] = [
-  {
-    id: "orientation-week",
-    title: "New student orientation",
-    date: "2025-08-18",
-    description: "Campus tours and advising sessions",
-    type: "event",
-  },
-  {
-    id: "classes-begin",
-    title: "Classes begin",
-    date: "2025-08-25",
-    type: "event",
-  },
-  {
-    id: "labor-day",
-    title: "Labor Day (no classes)",
-    date: "2025-09-01",
-    type: "break",
-  },
-  {
-    id: "census-day",
-    title: "Census Day / last day to drop without W",
-    date: "2025-09-09",
-    type: "deadline",
-  },
-  {
-    id: "midterm-check",
-    title: "Midterm grade check",
-    date: "2025-10-10",
-    description: "Review progress with advisors",
-    type: "deadline",
-  },
-  {
-    id: "fall-break",
-    title: "Fall break",
-    date: "2025-10-13",
-    description: "No classes Oct 13–14",
-    type: "break",
-  },
-  {
-    id: "registration-open",
-    title: "Spring registration opens",
-    date: "2025-10-28",
-    type: "deadline",
-  },
-  {
-    id: "withdraw-deadline",
-    title: "Last day to withdraw",
-    date: "2025-11-07",
-    type: "deadline",
-  },
-  {
-    id: "thanksgiving",
-    title: "Thanksgiving break",
-    date: "2025-11-26",
-    description: "No classes Nov 26–28",
-    type: "break",
-  },
-  {
-    id: "reading-day",
-    title: "Reading day",
-    date: "2025-12-08",
-    type: "event",
-  },
-  {
-    id: "finals-start",
-    title: "Final exam week",
-    date: "2025-12-09",
-    description: "Exams run Dec 9–16",
-    type: "exam",
-  },
-  {
-    id: "commencement",
-    title: "Winter commencement",
-    date: "2025-12-20",
-    type: "event",
-  },
-]
+// The example's dates follow the fall term that is current or coming up, so its
+// "coming up" list is never a year old. Early-term dates count from the first day
+// of classes (the Monday on or after August 24); finals start the second Tuesday
+// after Thanksgiving.
+const pad = (n: number) => String(n).padStart(2, "0")
+const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+const utcDay = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d))
+const plusDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000)
+const nthWeekday = (y: number, m: number, weekday: number, n: number) => {
+  const first = utcDay(y, m, 1)
+  return plusDays(first, ((weekday - first.getUTCDay() + 7) % 7) + (n - 1) * 7)
+}
+const classesBeginIn = (year: number) => {
+  const aug24 = utcDay(year, 8, 24)
+  return plusDays(aug24, (1 - aug24.getUTCDay() + 7) % 7)
+}
+const thanksgivingIn = (year: number) => nthWeekday(year, 11, 4, 4) // fourth Thursday of November
+const finalsStartIn = (year: number) => plusDays(thanksgivingIn(year), 12)
+
+/** Important dates for the example fall term: this fall, or next fall once this one has ended. */
+export function exampleImportantDates(now: Date = new Date()): ImportantDate[] {
+  const today = utcDay(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  let year = now.getFullYear()
+  if (today > plusDays(finalsStartIn(year), 11)) year += 1 // after commencement
+
+  const start = classesBeginIn(year)
+  const day = (n: number) => iso(plusDays(start, n))
+  const fallBreak = nthWeekday(year, 10, 1, 2) // second Monday of October
+  const thanksgiving = thanksgivingIn(year)
+  const finals = finalsStartIn(year)
+
+  return [
+    { id: "orientation-week", title: "New student orientation", date: day(-7), description: "Campus tours and advising sessions", type: "event" },
+    { id: "classes-begin", title: "Classes begin", date: day(0), type: "event" },
+    { id: "labor-day", title: "Labor Day (no classes)", date: iso(nthWeekday(year, 9, 1, 1)), type: "break" },
+    { id: "census-day", title: "Census Day / last day to drop without W", date: day(15), type: "deadline" },
+    { id: "midterm-check", title: "Midterm grade check", date: iso(plusDays(fallBreak, -3)), description: "Review progress with advisors", type: "deadline" },
+    { id: "fall-break", title: "Fall break", date: iso(fallBreak), endDate: iso(plusDays(fallBreak, 1)), description: "No classes Monday or Tuesday", type: "break" },
+    { id: "registration-open", title: "Spring registration opens", date: day(64), type: "deadline" },
+    { id: "withdraw-deadline", title: "Last day to withdraw", date: day(74), type: "deadline" },
+    { id: "thanksgiving", title: "Thanksgiving break", date: iso(plusDays(thanksgiving, -1)), endDate: iso(plusDays(thanksgiving, 1)), description: "No classes Wednesday through Friday", type: "break" },
+    { id: "reading-day", title: "Reading day", date: iso(plusDays(finals, -1)), type: "event" },
+    { id: "finals-start", title: "Final exam week", date: iso(finals), endDate: iso(plusDays(finals, 7)), description: "Final exams, no regular classes", type: "finals" },
+    { id: "commencement", title: "Winter commencement", date: iso(plusDays(finals, 11)), type: "event" },
+  ]
+}
+
+export const IMPORTANT_DATES: ImportantDate[] = exampleImportantDates()

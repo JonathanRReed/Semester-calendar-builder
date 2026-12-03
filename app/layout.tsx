@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import { preload } from 'react-dom'
 import './globals.css'
-import { FONT_ASSETS, LOGO_ASSETS, SOCIAL_LINKS } from '@/lib/assets'
+import { FONT_ASSETS, SOCIAL_LINKS } from '@/lib/assets'
+import { SOCIAL_CARD } from '@/lib/social-card'
 
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from '@/components/ui/toaster'
@@ -70,19 +71,14 @@ export const metadata: Metadata = {
     description: 'Semester Calendar Builder by Jonathan R Reed helps students lay out classes, time blocks and deadlines in a clean visual calendar.',
     siteName: 'Semester Calendar Builder',
     images: [
-      {
-        url: LOGO_ASSETS.full,
-        width: 1200,
-        height: 630,
-        alt: 'Semester Calendar Builder - Visual calendar interface',
-      },
+      { ...SOCIAL_CARD },
     ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Semester Calendar Builder | Course planning app by Jonathan R Reed',
     description: 'Semester Calendar Builder by Jonathan R Reed helps students lay out classes, time blocks and deadlines in a clean visual calendar.',
-    images: [LOGO_ASSETS.full],
+    images: [{ url: SOCIAL_CARD.url, width: SOCIAL_CARD.width, height: SOCIAL_CARD.height, alt: SOCIAL_CARD.alt }],
     creator: '@jonathanreed',
   },
   robots: {
