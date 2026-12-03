@@ -25,64 +25,56 @@ export function loadDialogModule<C extends AnyComponent>(load: () => Promise<C>)
 
 const lazyDialog = <C extends AnyComponent>(load: () => Promise<C>) => React.lazy(() => loadDialogModule(load))
 
-interface DialogLoadBoundaryProps {
+interface LazyDialogProps<C extends AnyComponent> {
+  load: () => Promise<C>
   open: boolean
   /** The visitor asked for the dialog and its code could not be loaded. Say so and close it. */
   onLoadError: () => void
-  /** Make a fresh lazy component, so the next open downloads the code again. */
-  onRetry: () => void
-  children: React.ReactNode
+  children: (Dialog: React.LazyExoticComponent<C>) => React.ReactNode
 }
 
-interface DialogLoadBoundaryState {
+interface LazyDialogState<C extends AnyComponent> {
+  Dialog: React.LazyExoticComponent<C>
   error: Error | null
+  wasOpen: boolean
 }
 
 /**
- * Keeps a dialog whose code fails to download from taking the page down. The dialogs
- * load while the page loads; a failure then renders nothing. Opening the dialog later
- * tries the download again, and a second failure calls onLoadError.
+ * A lazily loaded dialog that survives a failed download. The dialogs load while the page
+ * loads; a failure then renders nothing and leaves the page alone. Opening the dialog later
+ * downloads the code again, and a failure while it is open calls onLoadError. Any other
+ * error goes on to the page's own error screen.
  */
-export class DialogLoadBoundary extends React.Component<DialogLoadBoundaryProps, DialogLoadBoundaryState> {
-  state: DialogLoadBoundaryState = { error: null }
+export class LazyDialog<C extends AnyComponent> extends React.Component<LazyDialogProps<C>, LazyDialogState<C>> {
+  constructor(props: LazyDialogProps<C>) {
+    super(props)
+    this.state = { Dialog: lazyDialog(props.load), error: null, wasOpen: props.open }
+  }
 
-  static getDerivedStateFromError(error: Error): DialogLoadBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<LazyDialogState<AnyComponent>> {
     return { error }
+  }
+
+  static getDerivedStateFromProps(
+    props: LazyDialogProps<AnyComponent>,
+    state: LazyDialogState<AnyComponent>,
+  ): Partial<LazyDialogState<AnyComponent>> | null {
+    if (props.open === state.wasOpen) return null
+    // Opened again after a failed download: try a fresh download.
+    if (props.open && state.error instanceof DialogLoadError) return { Dialog: lazyDialog(props.load), error: null, wasOpen: true }
+    return { wasOpen: props.open }
   }
 
   componentDidCatch(error: Error) {
     if (error instanceof DialogLoadError && this.props.open) this.props.onLoadError()
   }
 
-  componentDidUpdate(prev: DialogLoadBoundaryProps) {
-    if (this.state.error instanceof DialogLoadError && this.props.open && !prev.open) {
-      this.props.onRetry()
-      this.setState({ error: null })
-    }
-  }
-
   render() {
-    const { error } = this.state
-    if (!error) return this.props.children
-    // Anything but a failed download goes on to the page's own error screen.
-    if (!(error instanceof DialogLoadError)) throw error
-    return null
+    const { Dialog, error } = this.state
+    if (error) {
+      if (!(error instanceof DialogLoadError)) throw error
+      return null
+    }
+    return <React.Suspense fallback={null}>{this.props.children(Dialog)}</React.Suspense>
   }
-}
-
-interface LazyDialogProps<C extends AnyComponent> {
-  load: () => Promise<C>
-  open: boolean
-  onLoadError: () => void
-  children: (Dialog: React.LazyExoticComponent<C>) => React.ReactNode
-}
-
-/** Render a lazily loaded dialog that survives a failed download. */
-export function LazyDialog<C extends AnyComponent>({ load, open, onLoadError, children }: LazyDialogProps<C>) {
-  const [Dialog, setDialog] = React.useState(() => lazyDialog(load))
-  return (
-    <DialogLoadBoundary open={open} onLoadError={onLoadError} onRetry={() => setDialog(() => lazyDialog(load))}>
-      <React.Suspense fallback={null}>{children(Dialog)}</React.Suspense>
-    </DialogLoadBoundary>
-  )
 }
