@@ -3,6 +3,7 @@ import { parseTime, countUniqueCourses } from "./schedule-utils"
 import { generateJSONBackup } from "./backup-file"
 import { toast } from "sonner"
 import { canvasToPngBlob, PNG_RENDER_OPTIONS, pngCaptureWidth } from "./png-export"
+import { CSV_HEADERS } from "./csv-format"
 
 // ==========================================
 // iCalendar (RFC 5545) export
@@ -563,27 +564,10 @@ function fallbackCopyTextToClipboard(text: string) {
 // ==========================================
 // CSV export (lossless round-trip with lib/import-utils.ts)
 // ==========================================
-const CSV_HEADERS = [
-  "Type",
-  "Title",
-  "Course Code",
-  "Section",
-  "Day",
-  "Start Time",
-  "End Time",
-  "Location",
-  "Instructor",
-  "Credits",
-  "Notes",
-  "Date",
-  "End Date",
-  "Recurrence Group",
-  "Difficulty",
-  "Sentiment",
-] as const
 
 // A spreadsheet runs a cell that starts with = + - @ tab or CR as a formula. Put an
-// apostrophe in front so it shows as text; the CSV reader removes exactly one again.
+// apostrophe in front so it shows as text. The CSV reader removes exactly one again,
+// but only from a file with this app's exact header row (see lib/csv-format.ts).
 const FORMULA_START = /^'*[=+\-@\t\r]/
 
 function csvCell(value: string | number | undefined | null): string {

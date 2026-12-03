@@ -1,6 +1,7 @@
 import type { CourseEvent, StudyBlock, ImportantDate, DayOfWeek, SemesterDates } from "@/types/schedule"
 import { normalizeDay, parseTime, DAY_ORDER } from "./schedule-parse"
 import { isCalendarDate, validateBackupDocument, type BackupValidation } from "./schedule-schema"
+import { GUARDED_CSV_HEADERS } from "./csv-format"
 
 export interface ImportResult {
   courses: CourseEvent[]
@@ -134,6 +135,11 @@ function parseCSVRows(text: string): { records: CSVRecord[]; error?: string } {
 // only in a file this app wrote. Elsewhere the apostrophe is part of the text.
 const FORMULA_START = /^'*[=+\-@\t\r]/
 
+/** True when the header row is exactly one this app wrote along with the apostrophe. */
+function writtenWithFormulaGuard(header: string[]): boolean {
+  return GUARDED_CSV_HEADERS.some((row) => row.length === header.length && row.every((name, i) => name === header[i]))
+}
+
 function unprotectCSVCell(value: string): string {
   return value.startsWith("'") && FORMULA_START.test(value) ? value.slice(1) : value
 }
@@ -190,8 +196,10 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
   const dataRows = hasHeader ? records.slice(1) : records
   // A file with a recurrence column says which rows are linked. Only files without
   // one get synthetic groups for rows that describe the same meeting on other days.
-  // The column also marks a file this app wrote, so its formula guard can be removed.
   const hasRecurrenceColumn = hasHeader && headers.includes("recurrenceGroupId")
+  // Only this app's own header row marks a file whose formula guard can be removed.
+  // Anyone can add a Recurrence Group column, so that alone is not enough.
+  const unguard = hasHeader && writtenWithFormulaGuard(firstRow)
   const syntheticGroups = new Map<string, string>()
 
   dataRows.forEach(({ cells, recordNumber: rowNum }) => {
@@ -203,7 +211,7 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
         return
       }
       const value = cell.quoted && FREE_TEXT_FIELDS.has(h) ? cell.value : cell.value.trim()
-      row[h] = hasRecurrenceColumn ? unprotectCSVCell(value) : value
+      row[h] = unguard ? unprotectCSVCell(value) : value
     })
 
     const hasDate = !!row.date

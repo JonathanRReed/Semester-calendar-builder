@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { generateCSV } from "@/lib/export-utils"
 import { parseCSVToSchedule } from "@/lib/import-utils"
+import { CSV_HEADERS } from "@/lib/csv-format"
 import type { CourseEvent, ImportantDate, StudyBlock } from "@/types/schedule"
 
 const base: CourseEvent = {
@@ -19,6 +20,7 @@ const dates: ImportantDate[] = [
   { id: "d1", title: "Break", type: "break", date: "2027-02-11", endDate: "2027-02-14", location: "Room 1", description: "second floor" },
   { id: "d2", title: "Exam", type: "exam", date: "2027-02-11", startTime: "12:00", endTime: "13:00" },
 ]
+const HEADER = CSV_HEADERS.join(",")
 const withoutIds = <T extends { id: string }>(items: T[]) => items.map((item) => {
   const rest: Partial<T> = { ...item }
   delete rest.id
@@ -124,7 +126,7 @@ test("a quoted group id keeps its spaces", () => {
 test("credits an earlier version could write keep the course and are reported", () => {
   // The earlier CSV import kept any whole number, and the export writes "-5" as "'-5".
   for (const cell of ["-5", "'-5", "40"]) {
-    const result = parseCSVToSchedule(`Type,Title,Day,Start,End,Credits,Recurrence Group\ninperson,A,Mon,09:00,10:00,${cell},`)
+    const result = parseCSVToSchedule(`${HEADER}\ninperson,A,,,Mon,09:00,10:00,,,${cell},,,,,,`)
     assert.deepEqual(result.courses.map(c => [c.title, c.credits]), [["A", undefined]], cell)
     assert.equal(result.errors.length, 0, cell)
     assert.match(result.notes?.[0] ?? "", /^Row 2: the credits "-?\d+" are not between 0 and 30, so they were left out\.$/, cell)
@@ -132,10 +134,63 @@ test("credits an earlier version could write keep the course and are reported", 
 })
 
 test("a leading apostrophe in a file this app did not write is kept as text", () => {
-  // Only this app's own files have the Recurrence Group column and the apostrophe it adds.
+  // Only this app's own files, recognised by their exact header row, have the apostrophe it adds.
   const handMade = parseCSVToSchedule("Type,Title,Day,Start,End,Location\ninperson,'-80s Film,Mon,09:00,10:00,'@Studio\ninperson,'Tis the Season,Tue,09:00,10:00,Hall")
   assert.deepEqual(handMade.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]])
   // The same text survives a round trip through this app's own export.
   const roundTrip = parseCSVToSchedule(generateCSV(handMade.courses))
   assert.deepEqual(roundTrip.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]])
+})
+
+test("this app's export keeps a real leading apostrophe and formula-like text exactly", () => {
+  const titles = ["'Tis the Season", "'-80s Film", "=SUM(1)", "+1", "-1", "@cmd", "''=two", "plain"]
+  const events = titles.map((title, i) => ({ ...base, id: String(i), title, location: title, recurrenceGroupId: undefined }))
+  const back = parseCSVToSchedule(generateCSV(events)).courses
+  assert.deepEqual(back.map(c => [c.title, c.location]), titles.map(t => [t, t]))
+})
+
+test("an earlier export loses its guard apostrophe, and one from before the guard keeps its text", () => {
+  // Written by the first version with the formula guard: same header row as now.
+  const earlier = `${HEADER}\r\ninperson,'=SUM(1),CS 1,,Mon,09:00,10:00,'@Room,'+Dr. A,3,,,,,,'-ok\r\nexam,''-80s Exam,,,,,,,,,,2027-02-11,,,,`
+  const result = parseCSVToSchedule(earlier)
+  assert.deepEqual(result.errors, [])
+  const c = result.courses[0]!
+  assert.deepEqual([c.title, c.location, c.instructor, c.sentiment], ["=SUM(1)", "@Room", "+Dr. A", "-ok"])
+  assert.equal(result.importantDates[0]!.title, "'-80s Exam")
+  // Exports from before the guard never added an apostrophe, so any apostrophe in them is text.
+  const beforeGuard = "Type,Title,Course Code,Section,Day,Start Time,End Time,Location,Instructor,Credits,Notes,Date,End Date,Recurrence Group\r\ninperson,'-80s Film,,,Mon,09:00,10:00,,,3,,,,"
+  assert.equal(parseCSVToSchedule(beforeGuard).courses[0]!.title, "'-80s Film")
+})
+
+test("a file made elsewhere keeps its text exactly, with or without a Recurrence Group column", () => {
+  const files = [
+    "Type,Title,Day,Start,End,Location,Recurrence Group\ninperson,'-80s Film,Mon,09:00,10:00,'@Studio,\ninperson,'Tis the Season,Tue,09:00,10:00,Hall,",
+    "Title,Day,Start Time,End Time,Recurrence Group,Location\n'-80s Film,Mon,09:00,10:00,g1,'@Studio\n'Tis the Season,Tue,09:00,10:00,,Hall",
+    "Type,Title,Day,Start,End,Location\ninperson,'-80s Film,Mon,09:00,10:00,'@Studio\ninperson,'Tis the Season,Tue,09:00,10:00,Hall",
+    // This app's columns with one more on the end is not this app's file.
+    `${HEADER},Extra\ninperson,'-80s Film,,,Mon,09:00,10:00,'@Studio,,,,,,,,,x\ninperson,'Tis the Season,,,Tue,09:00,10:00,Hall,,,,,,,,,x`,
+  ]
+  for (const file of files) {
+    const result = parseCSVToSchedule(file)
+    assert.deepEqual(result.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]], file)
+  }
+})
+
+test("every exported field that looks like a formula is written as text", () => {
+  const bad = "=1+1"
+  const course: CourseEvent = { ...base, title: bad, courseCode: bad, section: bad, location: bad, instructor: bad, sentiment: bad, recurrenceGroupId: bad }
+  const block: StudyBlock = { ...blocks[0]!, title: bad, notes: bad, recurrenceGroupId: bad }
+  const date: ImportantDate = { id: "d", type: "exam", title: bad, date: "2027-02-11", location: bad, description: bad }
+  const csv = generateCSV([course, block], [date])
+  const cells = csv.split("\r\n").slice(1).flatMap(line => line.split(","))
+  assert.ok(cells.filter(cell => cell.includes("1+1")).length >= 13)
+  for (const cell of cells) assert.ok(!/^"?[=+\-@\t\r]/.test(cell), cell)
+  // And each comes back as written.
+  const back = parseCSVToSchedule(csv)
+  const c = back.courses[0]!
+  assert.deepEqual([c.title, c.courseCode, c.section, c.location, c.instructor, c.sentiment, c.recurrenceGroupId], Array(7).fill(bad))
+  const b = back.studyBlocks[0]!
+  assert.deepEqual([b.title, b.notes, b.recurrenceGroupId], [bad, bad, bad])
+  const d = back.importantDates[0]!
+  assert.deepEqual([d.title, d.location, d.description], [bad, bad, bad])
 })
