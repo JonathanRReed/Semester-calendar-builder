@@ -335,8 +335,11 @@ const MEETING_LABEL_RE = /^(?:days?|times?|meeting\s+patterns?)\s*:/i
 // A place line is kept as the place, so a room range like "210-215" is never read as a time.
 const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
 // Words that name a part of a course rather than a place, as in "Group 2", "Group 101"
-// or "Week 4". With a number they are never a room.
-const MEETING_NAME_RE = /^(?:group|grp|section|sec|week|wk|part|session|lecture|lec|recitation|rec|discussion|disc|tutorial|tut|module|cohort|team|meeting|day|exam|quiz|test)\s?\d/i
+// or "Week 4". With a number they are never a room. Whole words only: a short code such
+// as "REC 105" or "LEC 2" is as likely a building, so it is read as a room, as it always was.
+const MEETING_NAME_RE = /^(?:group|section|week|part|session|lecture|recitation|discussion|tutorial|module|cohort|team|meeting|day|exam|quiz|test)\s?\d/i
+// "Room: REC 105" on the meeting line names the room outright, whatever the word is.
+const ROOM_LABEL_END_RE = /(?:room|rm|location|building|bldg)\s*[:#]?\s*$/i
 // Words that name either. Only a number of one or two digits makes them a label:
 // "Lab 1" is the first lab, "Lab 201" and "Lab 12B" are rooms.
 const MEETING_OR_PLACE_RE = /^(?:lab|unit|block|class)\s?\d{1,2}$/i
@@ -542,7 +545,11 @@ export function parseSmartText(text: string): SmartParseResult {
       // On a later meeting a numbered label such as "Group 2" describes the meeting, not a
       // room, so it can't replace the first meeting's place or make an online class in person.
       const roomMatch = [...residual.matchAll(/\b([A-Z][A-Za-z]+\s?\d{1,4}[A-Za-z]?(?:\.\d+)?|[A-Z]{2,4}\s?\d{1,4}[A-Za-z]?(?:\.\d+)?)(?![\w.])/g)]
-        .find((match) => !/^(?:section|sec)\b/i.test(match[0]) && !(inherited && (MEETING_NAME_RE.test(match[0]) || MEETING_OR_PLACE_RE.test(match[0]))))
+        .find((match) => {
+          if (/^(?:section|sec)\b/i.test(match[0])) return false
+          if (!inherited || ROOM_LABEL_END_RE.test(residual.slice(0, match.index))) return true
+          return !MEETING_NAME_RE.test(match[0]) && !MEETING_OR_PLACE_RE.test(match[0])
+        })
       if (roomMatch) {
         location = roomMatch[0].trim()
         residual = residual.replace(roomMatch[0], " ").replace(/\s+/g, " ").trim()

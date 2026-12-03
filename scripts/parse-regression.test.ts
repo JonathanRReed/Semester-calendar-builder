@@ -338,14 +338,22 @@ test("a numbered label on a later meeting is not a room", () => {
 })
 
 test("a label with a long or lettered number next to a room is still not the room", () => {
-  for (const [tail, room] of [["Group 101 Hall 201", "Hall 201"], ["Group 2B Hall 201", "Hall 201"], ["Hall 201 Section 001", "Hall 201"], ["Group 2 Lab 201", "Lab 201"], ["Lab 1 Hall 201", "Hall 201"], ["LEC 001 SCI 120", "SCI 120"]] as const) {
+  for (const [tail, room] of [["Group 101 Hall 201", "Hall 201"], ["Group 2B Hall 201", "Hall 201"], ["Hall 201 Section 001", "Hall 201"], ["Group 2 Lab 201", "Lab 201"], ["Lab 1 Hall 201", "Hall 201"]] as const) {
     const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
     assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", room]], tail)
   }
   // On its own such a label leaves the meeting where the first one is.
-  for (const label of ["Group 101", "Group 2B", "LEC 001"]) {
+  for (const label of ["Group 101", "Group 2B"]) {
     const rows = [...parseSmartText(`CS 101 Computing MW 09:00-10:00 Hall 110\nMeeting Patterns: Fri 11:00-12:00 ${label}`)]
     assert.deepEqual(rows.map((row) => row.location), ["Hall 110", "Hall 110"], label)
+  }
+})
+
+test("a short building code or a room named outright is still a room on a later meeting", () => {
+  // These were rooms before the label rule and stay rooms: a code such as REC is as likely a building.
+  for (const [tail, room] of [["REC 105", "REC 105"], ["LEC 2", "LEC 2"], ["| Room: REC 105", "REC 105"], ["Room: Lab 1", "Lab 1"], ["Room: Lecture 201", "Lecture 201"], ["Location: Group 2", "Group 2"]] as const) {
+    const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 Hall 110\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["inperson", "Hall 110"], ["inperson", room]], tail)
   }
 })
 
