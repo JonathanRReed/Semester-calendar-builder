@@ -134,9 +134,9 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
 
         <div className="glass-card rounded-lg overflow-hidden scale-in">
           <div className="overflow-x-auto" data-png-scroll-region>
-            <div className="grid grid-cols-8 min-h-[600px] min-w-[800px]">
+            <div className="grid grid-cols-[64px_repeat(7,minmax(78px,1fr))] min-h-[600px] min-w-[616px]">
               {/* Time axis */}
-              <div className="border-r border-border/50 bg-secondary/40 min-w-[80px]">
+              <div className="border-r border-border/50 bg-secondary/40">
                 <TimeAxis />
               </div>
 
@@ -146,7 +146,7 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
                 return (
                   <div
                     key={day}
-                    className="border-r border-border/50 last:border-r-0 min-w-[100px] hover:bg-secondary/20 transition-colors duration-300"
+                    className="border-r border-border/50 last:border-r-0 min-w-0 hover:bg-secondary/20 transition-colors duration-300"
                     style={{ animationDelay: `${index * 0.1}s` }}
                   >
                     <DayColumn

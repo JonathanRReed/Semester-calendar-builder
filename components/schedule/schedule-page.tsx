@@ -651,7 +651,7 @@ export default function SchedulePage() {
         </div>
       </header>
       <main id="main-content" className="main-content p-3 sm:p-4 pb-20 sm:pb-4">
-        <div className="schedule-container max-w-7xl mx-auto grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(240px,0.9fr)] lg:items-start">
+        <div className="schedule-container max-w-7xl mx-auto grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,0.8fr)] lg:items-start">
           <div className="lg:col-span-2 space-y-4">
             <OnboardingBanner
               hasEvents={hasEvents}
