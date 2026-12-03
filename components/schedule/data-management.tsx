@@ -11,9 +11,16 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Database, Upload, RotateCcw, Plus } from "lucide-react"
-import { BulkInputDialog } from "./bulk-input-dialog"
-import { parseCSVToSchedule, parseICSToSchedule } from "@/lib/import-utils"
-import { checkBackupFile } from "@/lib/backup-restore"
+
+// Import code and the Add Semester Info dialog load on first use. The menu opening
+// starts the download, so they are ready by the time an item is picked.
+const loadBulkDialog = () => import("./bulk-input-dialog")
+const BulkInputDialog = React.lazy(() => loadBulkDialog().then((mod) => ({ default: mod.BulkInputDialog })))
+const loadImporters = () => Promise.all([import("@/lib/import-utils"), import("@/lib/backup-restore")])
+const preloadImportCode = () => {
+  void loadBulkDialog()
+  void loadImporters()
+}
 import type { StoredSchedule } from "@/lib/schedule-utils"
 import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent } from "@/types/schedule"
@@ -40,6 +47,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 ) {
   const [bulkInputOpen, setBulkInputOpen] = React.useState(false)
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const [bulkMounted, setBulkMounted] = React.useState(false)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const importInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -51,9 +59,17 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
     if (!file) return
 
     const reader = new FileReader()
-    reader.addEventListener("load", (e) => {
+    reader.addEventListener("load", async (e) => {
       const content = e.target?.result as string
       const name = file.name.toLowerCase()
+      let importers: Awaited<ReturnType<typeof loadImporters>>
+      try {
+        importers = await loadImporters()
+      } catch {
+        toast.error("Couldn't load the importer. Check your connection and try again.")
+        return
+      }
+      const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile }] = importers
 
       // JSON backup → full restore (replace everything, incl. semester dates).
       // Checked first: a file that isn't a usable backup changes nothing.
@@ -166,6 +182,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       },
       openBulkInput: () => {
         setMenuOpen(false)
+        setBulkMounted(true)
         setBulkInputOpen(true)
       },
       triggerFileImport: () => {
@@ -186,6 +203,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
   const handleOpenBulkInput = React.useCallback(() => {
     setMenuOpen(false)
+    setBulkMounted(true)
     setBulkInputOpen(true)
   }, [])
 
@@ -196,7 +214,13 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
   return (
     <>
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenu
+        open={menuOpen}
+        onOpenChange={(open) => {
+          if (open) preloadImportCode()
+          setMenuOpen(open)
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button ref={triggerRef} variant="outline" size="sm" aria-expanded={menuOpen}>
             <Database className="w-4 h-4 mr-2" />
@@ -242,12 +266,16 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
 
       <input ref={importInputRef} type="file" accept=".csv,.ics,.json" onChange={handleFileImport} className="hidden" />
 
-      <BulkInputDialog
-        open={bulkInputOpen}
-        onOpenChange={setBulkInputOpen}
-        onImport={onDataUpdate}
-        existingEvents={existingEvents}
-      />
+      {(bulkInputOpen || bulkMounted) && (
+        <React.Suspense fallback={null}>
+          <BulkInputDialog
+            open={bulkInputOpen}
+            onOpenChange={setBulkInputOpen}
+            onImport={onDataUpdate}
+            existingEvents={existingEvents}
+          />
+        </React.Suspense>
+      )}
     </>
   )
 })

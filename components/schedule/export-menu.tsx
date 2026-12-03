@@ -12,19 +12,14 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
 import type { ScheduleEvent, ImportantDate, SemesterDates } from "@/types/schedule"
-import {
-  generateICSFile,
-  exportToPNG,
-  copyTextSummary,
-  generateCSV,
-  downloadJSONBackup,
-  summarizeIcsExport,
-  type IcsSummary,
-} from "@/lib/export-utils"
+import type { IcsSummary } from "@/lib/export-utils"
 import { downloadText } from "@/lib/download-text"
 import { saveLastExportTimestamp } from "@/lib/schedule-utils"
 import { ExportReviewDialog } from "./export-review-dialog"
 import { toast } from "sonner"
+
+// Export code loads on first use; opening the menu starts the download.
+const loadExports = () => import("@/lib/export-utils")
 
 interface ExportMenuProps {
   events: ScheduleEvent[]
@@ -49,6 +44,7 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   const handleExportPNG = async () => {
     setIsExporting(true)
     try {
+      const { exportToPNG } = await loadExports()
       await exportToPNG("schedule-grid")
       trackExport()
       toast.success("PNG download started", {
@@ -64,7 +60,8 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   // Open a review step before generating the calendar file.
-  const handleExportICS = () => {
+  const handleExportICS = async () => {
+    const { summarizeIcsExport, generateICSFile } = await loadExports()
     setSummary(summarizeIcsExport(events, importantDates, semester))
     // The summary counts study blocks with classes; the file marks each series's type.
     const ics = generateICSFile(events, importantDates, semester)
@@ -74,7 +71,8 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
 
   // Generated and saved here (not through downloadICSFile / downloadCSV) so each
   // export shows one success toast.
-  const handleConfirmICS = () => {
+  const handleConfirmICS = async () => {
+    const { generateICSFile } = await loadExports()
     downloadText(generateICSFile(events, importantDates, semester), "semester-schedule.ics", "text/calendar;charset=utf-8")
     trackExport()
     setReviewOpen(false)
@@ -84,11 +82,13 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   const handleCopyText = async () => {
+    const { copyTextSummary } = await loadExports()
     await copyTextSummary(events, importantDates)
     trackExport()
   }
 
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
+    const { generateCSV } = await loadExports()
     downloadText(generateCSV(events, importantDates), "course-schedule.csv", "text/csv;charset=utf-8")
     trackExport()
     toast.success("Schedule exported as CSV", {
@@ -96,14 +96,15 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
     })
   }
 
-  const handleBackup = () => {
+  const handleBackup = async () => {
+    const { downloadJSONBackup } = await loadExports()
     downloadJSONBackup(events, importantDates, semester)
     trackExport()
   }
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => { if (open) void loadExports() }}>
         <DropdownMenuTrigger asChild>
           <Button ref={ref} variant="outline" size="sm" disabled={isExporting}>
             <Download className="w-4 h-4 mr-2" />

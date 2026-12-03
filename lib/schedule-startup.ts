@@ -1,6 +1,6 @@
 import type { ScheduleEvent } from "@/types/schedule"
 import { SEED_COURSES, SEED_STUDY_BLOCKS } from "./schedule-data"
-import { ensureScheduleInitialized, loadScheduleData, resetScheduleData, type StoredSchedule } from "./schedule-utils"
+import { ensureScheduleInitialized, loadScheduleData, resetScheduleData, saveScheduleData, type StoredSchedule } from "./schedule-utils"
 
 const LEGACY_SCHEDULE_KEYS = ["schedule-courses", "schedule-study-blocks", "schedule-important-dates"]
 
@@ -53,4 +53,9 @@ export function loadInitialSchedule(): StoredSchedule {
     importantDates: uniqueById(stored.importantDates),
     semesterDates: stored.semesterDates,
   }
+}
+
+/** Store a checked backup as one write, so a full browser storage changes nothing. */
+export function writeRestoredSchedule(schedule: StoredSchedule) {
+  return saveScheduleData(schedule.courses, schedule.studyBlocks, schedule.importantDates, schedule.semesterDates)
 }

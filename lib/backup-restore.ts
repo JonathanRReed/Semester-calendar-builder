@@ -1,6 +1,6 @@
 import { parseJSONBackup } from "./import-utils"
 import { uniqueById } from "./schedule-startup"
-import { saveScheduleData, type StoredSchedule } from "./schedule-utils"
+import type { StoredSchedule } from "./schedule-utils"
 
 export type BackupCheck =
   | { ok: false; reason: string }
@@ -65,9 +65,4 @@ export function checkBackupFile(content: string): BackupCheck {
   }
 
   return { ok: true, schedule, restored, skipped: unreadable + repeated, reasons }
-}
-
-/** Store a checked backup as one write, so a full browser storage changes nothing. */
-export function writeRestoredSchedule(schedule: StoredSchedule) {
-  return saveScheduleData(schedule.courses, schedule.studyBlocks, schedule.importantDates, schedule.semesterDates)
 }

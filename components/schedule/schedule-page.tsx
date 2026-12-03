@@ -13,9 +13,7 @@ import {
   resetScheduleData,
   saveLastExportTimestamp,
 } from "@/lib/schedule-utils"
-import { loadInitialSchedule, uniqueById } from "@/lib/schedule-startup"
-import { writeRestoredSchedule } from "@/lib/backup-restore"
-import { generateJSONBackup } from "@/lib/export-utils"
+import { loadInitialSchedule, uniqueById, writeRestoredSchedule } from "@/lib/schedule-startup"
 import type { StoredSchedule } from "@/lib/schedule-utils"
 import { WeekGrid } from "@/components/schedule/week-grid"
 import { ExportMenu } from "@/components/schedule/export-menu"
@@ -410,10 +408,12 @@ export default function SchedulePage() {
     return true
   }, [captureUndo])
 
-  const startNewSchedule = () => {
-    captureUndo()
+  const startNewSchedule = async () => {
     // Back up whatever the user currently has BEFORE wiping it.
     const hadData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0
+    // The export code loads on first use; it is fetched before anything is cleared.
+    const { generateJSONBackup } = await import("@/lib/export-utils")
+    captureUndo()
     if (hadData) {
       const snapshot = generateJSONBackup([...courses, ...studyBlocks], importantDates, semesterDates)
       const blob = new Blob([snapshot], { type: "application/json" })
@@ -445,11 +445,11 @@ export default function SchedulePage() {
   const handleStartNewSchedule = () => {
     const hasData = courses.length > 0 || studyBlocks.length > 0 || importantDates.length > 0 || semesterDates !== null
     if (!hasData) {
-      startNewSchedule()
+      void startNewSchedule()
       return
     }
     toast.warning("Start a new schedule? This clears the current one. A backup file downloads first.", {
-      action: { label: "Start New", onClick: startNewSchedule },
+      action: { label: "Start New", onClick: () => void startNewSchedule() },
       cancel: { label: "Cancel", onClick: () => {} },
     })
   }
