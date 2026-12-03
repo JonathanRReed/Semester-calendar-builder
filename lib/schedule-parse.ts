@@ -302,6 +302,8 @@ export interface DetectedCourse {
   needsTime: boolean
   /** Why the time is missing, when needsTime is true. */
   timeIssue?: string
+  /** True when this row is a further meeting pattern of a course on an earlier row. */
+  extraPattern?: true
 }
 
 /** A pasted line that did not become a course row, with the reason. */
@@ -563,6 +565,7 @@ export function parseSmartText(text: string): SmartParseResult {
       confidence,
       needsTime: !hasTime,
       ...(hasTime ? {} : { timeIssue: time.issue }),
+      ...(entry.parent ? { extraPattern: true as const } : {}),
     }
     rowFor.set(entry, row)
     out.push(row)
@@ -594,4 +597,31 @@ export function findDuplicateRows(
     else seen.add(key)
   })
   return duplicates
+}
+
+/**
+ * Split detected rows into the batch to review now and the pasted text to keep for the next
+ * round. The kept text is the visitor's own text from the first row that did not fit, so a
+ * course keeps its room, instructor and every meeting pattern when it is detected again.
+ * The cut never falls between a course and its further meeting patterns.
+ */
+export function splitSmartBatch(
+  text: string,
+  rows: DetectedCourse[],
+  max: number,
+): { taken: DetectedCourse[]; leftOverCount: number; leftOverText: string } {
+  if (rows.length <= max) return { taken: rows, leftOverCount: 0, leftOverText: "" }
+  let cut = max
+  while (cut > 0 && rows[cut]?.extraPattern) cut -= 1
+  // One course with more patterns than the limit: there is no clean place to cut.
+  if (cut === 0) cut = max
+  const first = rows[cut]
+  const leftOverText = first
+    ? text
+        .split("\n")
+        .slice(first.line - 1)
+        .join("\n")
+        .trim()
+    : ""
+  return { taken: rows.slice(0, cut), leftOverCount: rows.length - cut, leftOverText }
 }

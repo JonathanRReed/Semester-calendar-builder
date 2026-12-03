@@ -19,6 +19,7 @@ import {
   parseDayListStrict,
   parsePipeCourseLine,
   parseSmartText,
+  splitSmartBatch,
   type DetectedCourse,
   type UnmatchedLine,
 } from "@/lib/schedule-parse"
@@ -128,7 +129,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
   const [smartInput, setSmartInput] = useState("")
   const [smartRows, setSmartRows] = useState<EditableRow[] | null>(null)
   const [smartUnread, setSmartUnread] = useState<UnmatchedLine[]>([])
-  const [smartLeftOver, setSmartLeftOver] = useState<string[]>([])
+  const [smartLeftOver, setSmartLeftOver] = useState<{ count: number; text: string }>({ count: 0, text: "" })
 
   // ---- Bulk text ----
   const handleTextImport = () => {
@@ -243,10 +244,11 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     if (detected.length === 0) {
       toast.error("Couldn't detect any courses — try the Bulk or Quick tabs")
       setSmartRows([])
-      setSmartLeftOver([])
+      setSmartLeftOver({ count: 0, text: "" })
       return
     }
-    const rows: EditableRow[] = detected.slice(0, MAX_IMPORT_ROWS).map((d) => ({
+    const batch = splitSmartBatch(smartInput, detected, MAX_IMPORT_ROWS)
+    const rows: EditableRow[] = batch.taken.map((d) => ({
       include: true,
       courseCode: d.courseCode,
       section: d.section,
@@ -266,7 +268,7 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
       if (row) row.include = false
     }
     setSmartRows(rows)
-    setSmartLeftOver(detected.slice(MAX_IMPORT_ROWS).map((d) => d.raw))
+    setSmartLeftOver({ count: batch.leftOverCount, text: batch.leftOverText })
   }
 
   const updateRow = (i: number, patch: Partial<EditableRow>) => {
@@ -310,17 +312,17 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     toast.success(`Added ${courses.length} course event(s)`, {
       description: [
         conflicts > 0 ? `⚠ ${conflicts} new conflict(s)` : "",
-        smartLeftOver.length > 0 ? `${smartLeftOver.length} more course(s) are left in the box. Detect again to review them.` : "",
+        smartLeftOver.count > 0 ? `${smartLeftOver.count} more course(s) are left in the box. Detect again to review them.` : "",
       ]
         .filter(Boolean)
         .join(" · ") || undefined,
     })
     setSmartRows(null)
     setSmartUnread([])
-    if (smartLeftOver.length > 0) {
-      // Keep the courses past the limit in the box for the next round.
-      setSmartInput(smartLeftOver.join("\n"))
-      setSmartLeftOver([])
+    if (smartLeftOver.count > 0) {
+      // Keep the courses past the limit in the box for the next round, as they were pasted.
+      setSmartInput(smartLeftOver.text)
+      setSmartLeftOver({ count: 0, text: "" })
       return
     }
     setSmartInput("")
@@ -385,10 +387,10 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
                 <p className="text-xs text-muted-foreground">
                   Review and fix anything, then import. Rows with a red badge need attention.
                 </p>
-                {smartLeftOver.length > 0 && (
+                {smartLeftOver.count > 0 && (
                   <p className="text-xs text-foreground" role="status">
-                    Showing the first {MAX_IMPORT_ROWS} of {MAX_IMPORT_ROWS + smartLeftOver.length} courses found. The other{" "}
-                    {smartLeftOver.length} stay in the box after this import, so you can add them next.
+                    Showing the first {smartRows.length} of {smartRows.length + smartLeftOver.count} courses found. The other{" "}
+                    {smartLeftOver.count} stay in the box after this import, so you can add them next.
                   </p>
                 )}
                 {smartRows.map((row, i) => {

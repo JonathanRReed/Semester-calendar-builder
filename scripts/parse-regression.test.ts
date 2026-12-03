@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { findDuplicateRows, normalizeDay, parseDayList, parseDayListStrict, parsePipeCourseLine, parseSmartText, parseTime, parseTimeRange } from "@/lib/schedule-parse"
+import { findDuplicateRows, normalizeDay, parseDayList, parseDayListStrict, parsePipeCourseLine, parseSmartText, parseTime, parseTimeRange, splitSmartBatch } from "@/lib/schedule-parse"
 
 const bulk = (days: string, time = "09:30-10:45") => parsePipeCourseLine(`CS 101 | Intro | ${days} | ${time}`)
 const smartOne = (line: string) => {
@@ -250,4 +250,37 @@ test("a heading with a season, month or place word before a year is not a course
   ])
   // A course code after the heading words on the same line is still found.
   assert.deepEqual(parseSmartText("Fall 2026: MATH 2413 MWF 9:00-9:50").map(r => r.courseCode), ["MATH 2413"])
+})
+
+test("courses past the review limit keep their own pasted text, with every meeting pattern and detail", () => {
+  const first = Array.from({ length: 3 }, (_, i) => `CS ${101 + i} Topic MWF 9:00-9:50`)
+  const text = [
+    ...first,
+    "",
+    "ART 100 Seminar MW 09:00-10:00",
+    "Meeting Patterns: Fri 11:00-12:00",
+    "Location: Engineering 210-215",
+    "",
+    "BIO 200 Cells TR 13:00-14:15",
+    "Instructor: Dr. Okafor",
+  ].join("\n")
+  const rows = [...parseSmartText(text)]
+  assert.deepEqual(rows.map((row) => row.courseCode), ["CS 101", "CS 102", "CS 103", "ART 100", "ART 100", "BIO 200"])
+
+  // The limit falls between ART 100 and its second pattern: the whole course waits for the next round.
+  const batch = splitSmartBatch(text, rows, 4)
+  assert.deepEqual(batch.taken.map((row) => row.courseCode), ["CS 101", "CS 102", "CS 103"])
+  assert.equal(batch.leftOverCount, 3)
+  assert.equal(batch.leftOverText.startsWith("ART 100 Seminar MW 09:00-10:00\nMeeting Patterns: Fri 11:00-12:00"), true)
+
+  const again = [...parseSmartText(batch.leftOverText)]
+  assert.deepEqual(again.map((row) => [row.courseCode, row.title, row.days.join(""), row.startCT, row.location, row.instructor]),
+    rows.slice(3).map((row) => [row.courseCode, row.title, row.days.join(""), row.startCT, row.location, row.instructor]),
+  )
+  assert.equal(again[1]?.courseCode, "ART 100")
+
+  // A limit that falls on a course boundary cuts there, and a paste under the limit is untouched.
+  assert.equal(splitSmartBatch(text, rows, 5).taken.length, 5)
+  assert.equal(splitSmartBatch(text, rows, 5).leftOverText.startsWith("BIO 200"), true)
+  assert.deepEqual(splitSmartBatch(text, rows, 200), { taken: rows, leftOverCount: 0, leftOverText: "" })
 })
