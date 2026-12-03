@@ -130,7 +130,8 @@ function parseCSVRows(text: string): { records: CSVRecord[]; error?: string } {
 }
 
 // Spreadsheet apps run a cell that starts with one of these as a formula. The writer
-// puts an apostrophe in front; the reader removes exactly one apostrophe again.
+// puts an apostrophe in front; the reader removes exactly one apostrophe again, but
+// only in a file this app wrote. Elsewhere the apostrophe is part of the text.
 const FORMULA_START = /^'*[=+\-@\t\r]/
 
 function unprotectCSVCell(value: string): string {
@@ -189,6 +190,7 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
   const dataRows = hasHeader ? records.slice(1) : records
   // A file with a recurrence column says which rows are linked. Only files without
   // one get synthetic groups for rows that describe the same meeting on other days.
+  // The column also marks a file this app wrote, so its formula guard can be removed.
   const hasRecurrenceColumn = hasHeader && headers.includes("recurrenceGroupId")
   const syntheticGroups = new Map<string, string>()
 
@@ -200,7 +202,8 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
         row[h] = ""
         return
       }
-      row[h] = unprotectCSVCell(cell.quoted && FREE_TEXT_FIELDS.has(h) ? cell.value : cell.value.trim())
+      const value = cell.quoted && FREE_TEXT_FIELDS.has(h) ? cell.value : cell.value.trim()
+      row[h] = hasRecurrenceColumn ? unprotectCSVCell(value) : value
     })
 
     const hasDate = !!row.date

@@ -124,9 +124,18 @@ test("a quoted group id keeps its spaces", () => {
 test("credits an earlier version could write keep the course and are reported", () => {
   // The earlier CSV import kept any whole number, and the export writes "-5" as "'-5".
   for (const cell of ["-5", "'-5", "40"]) {
-    const result = parseCSVToSchedule(`Type,Title,Day,Start,End,Credits\ninperson,A,Mon,09:00,10:00,${cell}`)
+    const result = parseCSVToSchedule(`Type,Title,Day,Start,End,Credits,Recurrence Group\ninperson,A,Mon,09:00,10:00,${cell},`)
     assert.deepEqual(result.courses.map(c => [c.title, c.credits]), [["A", undefined]], cell)
     assert.equal(result.errors.length, 0, cell)
     assert.match(result.notes?.[0] ?? "", /^Row 2: the credits "-?\d+" are not between 0 and 30, so they were left out\.$/, cell)
   }
+})
+
+test("a leading apostrophe in a file this app did not write is kept as text", () => {
+  // Only this app's own files have the Recurrence Group column and the apostrophe it adds.
+  const handMade = parseCSVToSchedule("Type,Title,Day,Start,End,Location\ninperson,'-80s Film,Mon,09:00,10:00,'@Studio\ninperson,'Tis the Season,Tue,09:00,10:00,Hall")
+  assert.deepEqual(handMade.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]])
+  // The same text survives a round trip through this app's own export.
+  const roundTrip = parseCSVToSchedule(generateCSV(handMade.courses))
+  assert.deepEqual(roundTrip.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]])
 })
