@@ -115,3 +115,18 @@ test("bad credits and difficulty are reported, not guessed", () => {
   assert.deepEqual(result.courses, [])
   assert.equal(result.errors.length, 2)
 })
+
+test("a quoted group id keeps its spaces", () => {
+  const result = parseCSVToSchedule('Type,Title,Day,Start,End,Recurrence Group\ninperson,A,Mon,09:00,10:00," group "\ninperson,B,Tue,09:00,10:00,group')
+  assert.deepEqual(result.courses.map(c => c.recurrenceGroupId), [" group ", "group"])
+})
+
+test("credits an earlier version could write keep the course and are reported", () => {
+  // The earlier CSV import kept any whole number, and the export writes "-5" as "'-5".
+  for (const cell of ["-5", "'-5", "40"]) {
+    const result = parseCSVToSchedule(`Type,Title,Day,Start,End,Credits\ninperson,A,Mon,09:00,10:00,${cell}`)
+    assert.deepEqual(result.courses.map(c => [c.title, c.credits]), [["A", undefined]], cell)
+    assert.equal(result.errors.length, 0, cell)
+    assert.match(result.notes?.[0] ?? "", /^Row 2: the credits "-?\d+" are not between 0 and 30, so they were left out\.$/, cell)
+  }
+})

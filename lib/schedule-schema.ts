@@ -126,7 +126,8 @@ const WEEKDAY_ALIASES: Record<string, DayOfWeek> = {
 /** A weekday name or a two-letter-or-longer alias ("Mo", "Thurs."). Single letters are ambiguous. */
 function normalizeBackupDay(value: unknown): DayOfWeek | null {
   if (typeof value !== "string") return null
-  return WEEKDAY_ALIASES[value.trim().toLowerCase().replace(/\.$/, "")] ?? null
+  const key = value.trim().toLowerCase().replace(/\.$/, "")
+  return Object.hasOwn(WEEKDAY_ALIASES, key) ? (WEEKDAY_ALIASES[key] as DayOfWeek) : null
 }
 
 /** "H:MM" or "HH:MM" from 00:00 to 23:59, returned zero-padded; otherwise null. */
@@ -176,6 +177,8 @@ export type BackupValidation =
       importantDates: ImportantDate[]
       semesterDates: SemesterDates | null
       dropped: DroppedBackupItem[]
+      /** Items that were restored but hold a value the page asks the visitor to fix. */
+      needsFix: DroppedBackupItem[]
     }
   | { ok: false; reasons: string[] }
 
@@ -185,18 +188,39 @@ function fieldIssueReasons(error: z.ZodError): string[] {
   return [...fields].map((field) => `the field "${field}" is missing or has the wrong type.`)
 }
 
-function checkTimes(item: { startCT: string; endCT: string }, reasons: string[]): { startCT: string; endCT: string } {
+// Earlier versions of the site saved some values the entry forms now refuse. A backup
+// keeps those items, and the restore names each one so the visitor can fix it.
+const END_NOT_AFTER_START = "its end time is not after its start"
+
+interface ItemCheck<T> {
+  item?: T
+  /** Why the item cannot be restored. */
+  reasons: string[]
+  /** What is wrong with an item that is restored anyway. */
+  fixes: string[]
+  /** Something left out of a restored item, as a whole sentence after "kept without". */
+  without?: string
+}
+
+function checkTimes(item: { startCT: string; endCT: string }, reasons: string[], fixes: string[]): { startCT: string; endCT: string } {
   const start = normalizeClockTime(item.startCT)
   const end = normalizeClockTime(item.endCT)
   if (!start) reasons.push(`the start time "${item.startCT}" is not a 24-hour time like 09:30.`)
   if (!end) reasons.push(`the end time "${item.endCT}" is not a 24-hour time like 10:45.`)
   if (start && end) {
     const isAsync = start === "00:00" && end === "00:00"
-    if (!isAsync && minutesOf(end) <= minutesOf(start)) {
-      reasons.push(`the end time ${end} is not after the start time ${start}. Classes cannot run past midnight.`)
-    }
+    if (!isAsync && minutesOf(end) <= minutesOf(start)) fixes.push(END_NOT_AFTER_START)
   }
   return { startCT: start ?? item.startCT, endCT: end ?? item.endCT }
+}
+
+/** Optional fields saved as null, and optional times saved as "", mean "not given". */
+function withoutEmpty(raw: unknown, optional: string[], times: string[] = []): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw
+  const copy: Record<string, unknown> = { ...(raw as Record<string, unknown>) }
+  for (const key of optional) if (copy[key] === null) delete copy[key]
+  for (const key of times) if (copy[key] === "") delete copy[key]
+  return copy
 }
 
 function checkDay(day: string, reasons: string[]): DayOfWeek {
@@ -205,38 +229,46 @@ function checkDay(day: string, reasons: string[]): DayOfWeek {
   return normalized ?? (day as DayOfWeek)
 }
 
-function validateCourse(raw: unknown): { item?: CourseEvent; reasons: string[] } {
-  const parsed = courseEventSchema.safeParse(raw)
-  if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error) }
+const COURSE_OPTIONAL = ["instructor", "difficulty", "sentiment", "credits", "recurrenceGroupId"]
+
+function validateCourse(raw: unknown): ItemCheck<CourseEvent> {
+  const parsed = courseEventSchema.safeParse(withoutEmpty(raw, COURSE_OPTIONAL))
+  if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error), fixes: [] }
   const reasons: string[] = []
+  const fixes: string[] = []
   const course = { ...parsed.data } as CourseEvent
   if (!course.id.trim()) reasons.push("the id is empty.")
   course.day = checkDay(course.day, reasons)
-  Object.assign(course, checkTimes(course, reasons))
+  Object.assign(course, checkTimes(course, reasons, fixes))
   if (course.credits !== undefined && !(Number.isFinite(course.credits) && course.credits >= 0 && course.credits <= 30)) {
-    reasons.push("the credits must be a number from 0 to 30.")
+    fixes.push(`its credits of ${course.credits} are not between 0 and 30`)
   }
+  let without: string | undefined
   if (course.difficulty !== undefined && !(Number.isInteger(course.difficulty) && course.difficulty >= 0 && course.difficulty <= 5)) {
-    reasons.push("the difficulty must be a whole number from 0 to 5.")
+    // The page has no field for difficulty and draws it as 0 to 5 stars, so the value is left out.
+    without = `its difficulty of ${course.difficulty}, which must be a whole number from 0 to 5`
+    delete course.difficulty
   }
-  return reasons.length ? { reasons } : { item: course, reasons }
+  return reasons.length ? { reasons, fixes } : { item: course, reasons, fixes, without }
 }
 
-function validateStudyBlock(raw: unknown): { item?: StudyBlock; reasons: string[] } {
-  const parsed = studyBlockSchema.safeParse(raw)
-  if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error) }
+function validateStudyBlock(raw: unknown): ItemCheck<StudyBlock> {
+  const parsed = studyBlockSchema.safeParse(withoutEmpty(raw, ["notes", "recurrenceGroupId"]))
+  if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error), fixes: [] }
   const reasons: string[] = []
+  const fixes: string[] = []
   const block = { ...parsed.data } as StudyBlock
   if (!block.id.trim()) reasons.push("the id is empty.")
   block.day = checkDay(block.day, reasons)
-  Object.assign(block, checkTimes(block, reasons))
-  return reasons.length ? { reasons } : { item: block, reasons }
+  Object.assign(block, checkTimes(block, reasons, fixes))
+  return reasons.length ? { reasons, fixes } : { item: block, reasons, fixes }
 }
 
-function validateImportantDate(raw: unknown): { item?: ImportantDate; reasons: string[] } {
-  const parsed = importantDateSchema.safeParse(raw)
-  if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error) }
+function validateImportantDate(raw: unknown): ItemCheck<ImportantDate> {
+  const parsed = importantDateSchema.safeParse(withoutEmpty(raw, ["endDate", "description", "startTime", "endTime", "location"], ["startTime", "endTime"]))
+  if (!parsed.success) return { reasons: fieldIssueReasons(parsed.error), fixes: [] }
   const reasons: string[] = []
+  const fixes: string[] = []
   const date = { ...parsed.data } as ImportantDate
   if (!date.id.trim()) reasons.push("the id is empty.")
   if (!isCalendarDate(date.date)) reasons.push(`the date "${date.date}" is not a real calendar date. Use YYYY-MM-DD.`)
@@ -256,20 +288,31 @@ function validateImportantDate(raw: unknown): { item?: ImportantDate; reasons: s
     else {
       date.endTime = end
       const start = normalizeClockTime(date.startTime)
-      if (start && minutesOf(end) <= minutesOf(start)) reasons.push(`the end time ${end} is not after the start time ${start}.`)
+      // An end equal to its start was saved by the earlier Add Date form: it means a start time only.
+      if (start && end === start) delete date.endTime
+      else if (start && minutesOf(end) < minutesOf(start)) fixes.push(END_NOT_AFTER_START)
     }
   }
-  return reasons.length ? { reasons } : { item: date, reasons }
+  return reasons.length ? { reasons, fixes } : { item: date, reasons, fixes }
 }
 
-function describe(collection: DroppedBackupItem["collection"], index: number, raw: unknown, reasons: string[]): DroppedBackupItem {
+function describe(collection: DroppedBackupItem["collection"], index: number, raw: unknown, reasons: string[], text?: string): DroppedBackupItem {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
   const id = typeof obj.id === "string" ? obj.id : undefined
   const title = typeof obj.title === "string" ? obj.title : undefined
   const name = collection === "semesterDates"
     ? COLLECTION_LABEL.semesterDates
     : `${COLLECTION_LABEL[collection]} ${index + 1}${title ? ` ("${title.length > 40 ? `${title.slice(0, 40)}…` : title}")` : ""}`
-  return { collection, index, id, title, reasons, message: `${name}: ${reasons.map((r, i) => (i === 0 ? r : r.charAt(0).toUpperCase() + r.slice(1))).join(" ")}` }
+  const body = text ?? reasons.map((r, i) => (i === 0 ? r : r.charAt(0).toUpperCase() + r.slice(1))).join(" ")
+  return { collection, index, id, title, reasons, message: `${name}: ${body}` }
+}
+
+/** "kept, but its end time is not after its start. Open it to fix." and the like. */
+function fixSentence(fixes: string[], without?: string): string {
+  const parts: string[] = []
+  if (fixes.length) parts.push(`kept, but ${fixes.join(" and ")}. Open it to fix.`)
+  if (without) parts.push(fixes.length ? `It was kept without ${without}.` : `kept without ${without}.`)
+  return parts.join(" ")
 }
 
 /**
@@ -286,29 +329,32 @@ export function validateBackupDocument(data: unknown): BackupValidation {
   if (!BACKUP_COLLECTIONS.some((key) => key in doc)) {
     return { ok: false, reasons: ["This file is not a schedule backup. It has no courses, study blocks or important dates."] }
   }
+  // A collection that is present must be a list. null is not an empty list: it would wipe the schedule.
   const shapeReasons = BACKUP_COLLECTIONS
-    .filter((key) => key in doc && doc[key] !== undefined && doc[key] !== null && !Array.isArray(doc[key]))
+    .filter((key) => key in doc && !Array.isArray(doc[key]))
     .map((key) => `"${key}" must be a list, so this file cannot be restored.`)
   if (shapeReasons.length) return { ok: false, reasons: shapeReasons }
 
   const dropped: DroppedBackupItem[] = []
+  const needsFix: DroppedBackupItem[] = []
   const seenIds = new Set<string>()
   let rawCount = 0
 
   const run = <T extends { id: string }>(
     collection: BackupCollection,
-    check: (raw: unknown) => { item?: T; reasons: string[] },
+    check: (raw: unknown) => ItemCheck<T>,
   ): T[] => {
-    const list = (doc[collection] as unknown[] | undefined | null) ?? []
+    const list = (doc[collection] as unknown[] | undefined) ?? []
     rawCount += list.length
     const kept: T[] = []
     list.forEach((raw, index) => {
-      const { item, reasons } = check(raw)
+      const { item, reasons, fixes, without } = check(raw)
       if (item && seenIds.has(item.id)) reasons.push(`another item in this file already uses the id "${item.id}".`)
       if (!item || reasons.length) {
         dropped.push(describe(collection, index, raw, reasons))
         return
       }
+      if (fixes.length || without) needsFix.push(describe(collection, index, raw, fixes, fixSentence(fixes, without)))
       seenIds.add(item.id)
       kept.push(item)
     })
@@ -343,5 +389,5 @@ export function validateBackupDocument(data: unknown): BackupValidation {
       reasons: ["None of the items in this file could be read, so nothing was restored.", ...dropped.map((d) => d.message)],
     }
   }
-  return { ok: true, courses, studyBlocks, importantDates, semesterDates, dropped }
+  return { ok: true, courses, studyBlocks, importantDates, semesterDates, dropped, needsFix }
 }

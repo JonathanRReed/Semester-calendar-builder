@@ -7,11 +7,17 @@ export interface ImportResult {
   studyBlocks: StudyBlock[]
   importantDates: ImportantDate[]
   errors: string[]
+  /** Items that were imported, with something the visitor should know about them. */
+  notes?: string[]
   semesterDates?: SemesterDates | null
 }
 
 function emptyResult(): ImportResult {
   return { courses: [], studyBlocks: [], importantDates: [], errors: [] }
+}
+
+function addNote(result: ImportResult, note: string) {
+  ;(result.notes ??= []).push(note)
 }
 
 function normalizeImportantType(input: string): ImportantDate["type"] {
@@ -132,7 +138,7 @@ function unprotectCSVCell(value: string): string {
 }
 
 // Free-text columns keep their spaces when the cell is quoted. Other cells are trimmed.
-const FREE_TEXT_FIELDS = new Set(["title", "courseCode", "section", "location", "instructor", "notes", "sentiment"])
+const FREE_TEXT_FIELDS = new Set(["title", "courseCode", "section", "location", "instructor", "notes", "sentiment", "recurrenceGroupId"])
 
 // Map a raw header cell to a canonical field name.
 const HEADER_ALIASES: Record<string, string> = {
@@ -294,11 +300,13 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
     }
     if (row.credits) {
       const credits = Number(row.credits)
-      if (!Number.isFinite(credits) || credits < 0 || credits > 30) {
+      if (!Number.isFinite(credits)) {
         result.errors.push(`Row ${rowNum}: the credits "${row.credits}" must be a number from 0 to 30.`)
         return
       }
-      course.credits = credits
+      // Earlier versions kept any whole number here. Keep the course and leave the credits out.
+      if (credits < 0 || credits > 30) addNote(result, `Row ${rowNum}: the credits "${row.credits}" are not between 0 and 30, so they were left out.`)
+      else course.credits = credits
     }
     if (row.difficulty) {
       const difficulty = Number(row.difficulty)
@@ -440,6 +448,24 @@ function parseDtValue(value: string): { date: string; time: string | null; allDa
   return null
 }
 
+/** Minutes in an RFC 5545 duration such as "PT1H15M" or "P1D"; null when it is not one. */
+function durationMinutes(value: string): number | null {
+  const m = value.trim().toUpperCase().match(/^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/)
+  if (!m || value.trim().toUpperCase().endsWith("T") || !m.slice(1).some(Boolean)) return null
+  const [weeks, days, hours, minutes] = m.slice(1, 5).map((part) => Number(part ?? 0))
+  return (weeks ?? 0) * 7 * 1440 + (days ?? 0) * 1440 + (hours ?? 0) * 60 + (minutes ?? 0)
+}
+
+/** The clock time the event ends, from DTEND or DURATION; null when the event gives neither. */
+function endTimeOf(start: { time: string | null }, end: { time: string | null } | null, duration: string | undefined): string | null {
+  if (!start.time) return null
+  if (end?.time) return end.time
+  const length = duration === undefined ? null : durationMinutes(duration)
+  if (length === null) return null
+  const endMinutes = (toMinutes(start.time) + length) % 1440
+  return `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`
+}
+
 /** All-day DTEND is exclusive (the day after). Convert it back to an inclusive end date. */
 function exclusiveEndToInclusive(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number)
@@ -448,7 +474,11 @@ function exclusiveEndToInclusive(isoDate: string): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 
-export function parseICSToSchedule(icsContent: string): ImportResult {
+/**
+ * Read an .ics file. With the planner's term, a weekly event the file stops repeating
+ * before the term ends is imported every week of the term and the result says so.
+ */
+export function parseICSToSchedule(icsContent: string, semester: SemesterDates | null = null): ImportResult {
   const result = emptyResult()
   splitVEvents(icsContent).forEach((block, i) => {
 
@@ -474,9 +504,17 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
       return
     }
     const end = dtend ? parseDtValue(dtend.value) : null
+    const duration = getProp(block, "DURATION")?.value
+    const name = `Event ${i + 1} ("${summary}")`
+    const ruleParts = new Map(
+      rrule.split(";").map((part) => {
+        const [key = "", value = ""] = part.split("=")
+        return [key.trim().toUpperCase(), value.trim().toUpperCase()] as const
+      }),
+    )
 
-    // No RRULE → a one-off / all-day entry → ImportantDate.
-    if (!rrule) {
+    // No RRULE (or a weekly rule that happens once) → a one-off / all-day entry → ImportantDate.
+    if (!rrule || (!unsupportedRecurrence(rrule) && ruleParts.get("COUNT") === "1")) {
       const type = normalizeImportantType(categories || scbType)
       const date: ImportantDate = {
         id: `ics-${i}-${crypto.randomUUID().slice(0, 8)}`,
@@ -494,7 +532,9 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
         }
       } else if (start.time) {
         date.startTime = start.time
-        if (end?.time) date.endTime = end.time
+        // An end is kept only when it comes after the start; otherwise the start stands alone.
+        const endTime = endTimeOf(start, end, duration)
+        if (endTime && toMinutes(endTime) > toMinutes(start.time)) date.endTime = endTime
       }
       result.importantDates.push(date)
       return
@@ -502,7 +542,7 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
 
     // RRULE present → recurring class/study block.
     if (unsupportedRecurrence(rrule)) {
-      result.errors.push(`Event ${i + 1} ("${summary}"): it repeats as "${rrule}", which is not a weekly class on fixed days, so it was not imported. Add it by hand or as important dates.`)
+      result.errors.push(`${name}: it repeats as "${rrule}", which is not a weekly class on fixed days, so it was not imported. Add it by hand or as important dates.`)
       return
     }
     const days: DayOfWeek[] = []
@@ -523,8 +563,36 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
     const daySet = new Set(days)
     const orderedDays = DAY_ORDER.filter((d) => daySet.has(d))
 
-    const startCT = start.time ?? "09:00"
-    const endCT = end?.time ?? "10:00"
+    // A class on the grid needs a start and an end. Neither is invented.
+    if (!start.time) {
+      result.errors.push(`${name}: it repeats weekly but has no start time, so it was not imported. Add it with Add Event.`)
+      return
+    }
+    const startCT = start.time
+    const endCT = endTimeOf(start, end, duration)
+    if (!endCT) {
+      result.errors.push(`${name}: it repeats weekly but has no end time, so it was not imported. Add it with Add Event.`)
+      return
+    }
+    if (toMinutes(endCT) <= toMinutes(startCT)) {
+      result.errors.push(`${name}: its end time ${endCT} is not after its start time ${startCT}, so it was not imported.`)
+      return
+    }
+    // The planner repeats a class every week of the term. Say so when the file stops sooner.
+    const count = ruleParts.get("COUNT")
+    const until = ruleParts.get("UNTIL")?.match(/^(\d{4})(\d{2})(\d{2})/)
+    const untilDate = until ? `${until[1]}-${until[2]}-${until[3]}` : null
+    if (count) {
+      addNote(result, `${name}: the file repeats it ${count} times. The planner repeats it every week of the term.`)
+    } else if (untilDate && semester && untilDate < semester.endDate) {
+      addNote(result, `${name}: the file repeats it until ${untilDate}. The planner repeats it every week of the term.`)
+    }
+    let credits: number | undefined
+    if (scbCredits) {
+      const c = Number.parseInt(scbCredits, 10)
+      if (Number.isFinite(c) && c >= 0 && c <= 30) credits = c
+      else if (Number.isFinite(c)) addNote(result, `${name}: the credits "${scbCredits}" are not between 0 and 30, so they were left out.`)
+    }
     const groupId = orderedDays.length > 1 ? crypto.randomUUID() : undefined
 
     const isStudy =
@@ -560,10 +628,7 @@ export function parseICSToSchedule(icsContent: string): ImportResult {
           location,
           instructor: description.startsWith("Instructor:") ? description.replace(/^Instructor:\s*/, "") : "",
         }
-        if (scbCredits) {
-          const c = Number.parseInt(scbCredits, 10)
-          if (Number.isFinite(c)) course.credits = c
-        }
+        if (credits !== undefined) course.credits = credits
         if (groupId) course.recurrenceGroupId = groupId
         result.courses.push(course)
       }
@@ -604,6 +669,7 @@ export function parseJSONBackup(jsonContent: string): ImportResult | null {
     studyBlocks: checked.studyBlocks,
     importantDates: checked.importantDates,
     errors: checked.dropped.map((item) => item.message),
+    ...(checked.needsFix.length ? { notes: checked.needsFix.map((item) => item.message) } : {}),
     semesterDates: checked.semesterDates,
   }
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test } from "node:test"
 import { loadInitialSchedule, writeRestoredSchedule } from "@/lib/schedule-startup"
-import { checkBackupFile } from "@/lib/backup-restore"
+import { checkBackupFile, restoreToastTitle } from "@/lib/backup-restore"
 import { loadScheduleData, saveScheduleData } from "@/lib/schedule-utils"
 import { IMPORTANT_DATES, SEED_COURSES, SEED_STUDY_BLOCKS } from "@/lib/schedule-data"
 import type { CourseEvent } from "@/types/schedule"
@@ -96,6 +96,8 @@ test("files that are not schedule backups are refused", () => {
     '{"version":1,"courses":"not an array","semesterDates":{"startDate":7,"endDate":"2027-05-10"}}',
     '{"name":"my-package","version":"1.0.0","dependencies":{}}',
     '{"courses":[{"nope":true}]}',
+    '{"courses":null}',
+    '{"courses":[],"studyBlocks":null,"importantDates":[]}',
     "[]",
     '{"courses":[',
   ]) {
@@ -112,6 +114,30 @@ test("a usable backup reports what it restores and what it skipped", () => {
   assert.equal(result.skipped, 2)
   assert.equal(result.reasons.length, 2)
   assert.deepEqual(result.schedule.semesterDates, term)
+})
+
+test("a backup from the production site restores every item and says which ones need a fix", () => {
+  const result = checkBackupFile(JSON.stringify({
+    version: 1,
+    courses: [
+      { ...course, id: "same", title: "Same time", startCT: "09:00", endCT: "09:00" },
+      { ...course, id: "neg", title: "Negative credits", credits: -5 },
+    ],
+    studyBlocks: [],
+    importantDates: [{ id: "exam", title: "Exam", type: "exam", date: "2026-03-02", startTime: "10:00", endTime: "" }],
+    semesterDates: term,
+  }))
+  assert.ok(result.ok)
+  assert.equal(result.restored, 3)
+  assert.equal(result.skipped, 0)
+  assert.equal(result.needsFix, 2)
+  assert.deepEqual(result.fixReasons, [
+    'Course 1 ("Same time"): kept, but its end time is not after its start. Open it to fix.',
+    'Course 2 ("Negative credits"): kept, but its credits of -5 are not between 0 and 30. Open it to fix.',
+  ])
+  assert.equal(restoreToastTitle(result, "backup.json"), "Restored 3 items from backup.json. 2 need a fix.")
+  assert.equal(restoreToastTitle({ ...result, needsFix: 1, skipped: 2 }, "b.json"), "Restored 3 items from b.json. Skipped 2. 1 needs a fix.")
+  assert.equal(restoreToastTitle({ ...result, needsFix: 0, skipped: 0 }, "b.json"), "Restored 3 items from b.json")
 })
 
 test("a restore is one write: a full storage changes neither the events nor the term", () => {

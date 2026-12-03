@@ -72,20 +72,16 @@ test("each impossible value is reported, and aliases that are safe are normalise
       { ...base, id: "wrong-time", startCT: "99:00" },
       { ...base, id: "funday", day: "Funday" },
       { ...base, id: "letter", day: "T" },
-      { ...base, id: "reversed", startCT: "16:00", endCT: "08:00" },
-      { ...base, id: "overnight", startCT: "23:30", endCT: "00:30" },
-      { ...base, id: "zero", startCT: "10:00", endCT: "10:00" },
-      { ...base, id: "credits", credits: 1_000_000_000 },
       { ...base, id: "nan", credits: "3" },
-      { ...base, id: "difficulty", difficulty: 7 },
       { ...base, id: "no-time", startCT: undefined },
+      { ...base, id: "proto", day: "constructor" },
+      { ...base, id: "proto2", day: "toString" },
     ],
     studyBlocks: [{ ...blocks[0], startCT: "25:99" }],
     importantDates: [
       { ...dates[0], id: "feb30", date: "2026-02-30", endDate: undefined },
       { ...dates[0], id: "banana", date: "banana", endDate: undefined },
       { ...dates[0], id: "backwards", date: "2026-03-10", endDate: "2026-03-03" },
-      { ...dates[1], id: "exam-backwards", startTime: "15:00", endTime: "13:00" },
       { ...dates[1], id: "leap", date: "2028-02-29" },
       { ...dates[1], id: "not-leap", date: "2027-02-29" },
     ],
@@ -96,21 +92,102 @@ test("each impossible value is reported, and aliases that are safe are normalise
   assert.deepEqual(checked.courses.map(c => [c.id, c.day, c.startCT]), [["alias", "Thu", "09:30"]])
   assert.deepEqual(checked.importantDates.map(d => d.id), ["leap"])
   assert.equal(checked.semesterDates, null)
+  assert.deepEqual(checked.needsFix, [])
   const dropped = checked.dropped.map(d => `${d.collection}:${d.id ?? ""}`)
   assert.deepEqual(dropped, [
-    "courses:mo-noon", "courses:wrong-time", "courses:funday", "courses:letter", "courses:reversed", "courses:overnight",
-    "courses:zero", "courses:credits", "courses:nan", "courses:difficulty", "courses:no-time",
+    "courses:mo-noon", "courses:wrong-time", "courses:funday", "courses:letter", "courses:nan", "courses:no-time",
+    "courses:proto", "courses:proto2",
     "studyBlocks:study",
-    "importantDates:feb30", "importantDates:banana", "importantDates:backwards", "importantDates:exam-backwards", "importantDates:not-leap",
+    "importantDates:feb30", "importantDates:banana", "importantDates:backwards", "importantDates:not-leap",
     "semesterDates:",
   ])
   for (const item of checked.dropped) assert.ok(item.message.length > 10 && item.reasons.length > 0)
   assert.match(checked.dropped[1]!.message, /start time "99:00" is not a 24-hour time/)
   assert.match(checked.dropped[2]!.message, /"Funday" is not a weekday/)
-  assert.match(checked.dropped[4]!.message, /not after the start time 16:00/)
+  assert.match(checked.dropped[6]!.message, /"constructor" is not a weekday/)
   assert.match(checked.dropped.at(-1)!.message, /^Semester dates: the start date "2026-02-30" is not a real calendar date/)
   // The plain parser keeps the same verdicts and reports each drop as an error line.
   assert.equal(parseJSONBackup(JSON.stringify({ courses: [{ ...base, day: "Funday" }, base] }))?.errors.length, 1)
+})
+
+test("a backup the production site wrote restores every item, and names the ones to fix", () => {
+  // Values the earlier site could save: the Edit dialog allowed any end time, the CSV
+  // import kept any whole number of credits or difficulty, and an exam could keep an empty end time.
+  const legacy = {
+    version: 1,
+    courses: [
+      { ...base, id: "same", title: "Same start and end", startCT: "09:00", endCT: "09:00" },
+      { ...base, id: "reversed", title: "Reversed", startCT: "16:00", endCT: "08:00" },
+      { ...base, id: "overnight", title: "Overnight", startCT: "23:30", endCT: "00:30" },
+      { ...base, id: "negative", title: "Negative credits", credits: -5 },
+      { ...base, id: "huge", title: "Huge credits", credits: 1_000_000_000 },
+      { ...base, id: "hard", title: "Too hard", difficulty: 7 },
+      { ...base, id: "easy", title: "Below zero", difficulty: -1 },
+    ],
+    studyBlocks: [{ ...blocks[0], id: "study-same", startCT: "13:00", endCT: "13:00" }],
+    importantDates: [
+      { id: "exam-open", title: "Exam", type: "exam", date: "2027-02-11", startTime: "12:00", endTime: "" },
+      { id: "deadline-blank", title: "Deadline", type: "deadline", date: "2027-02-12", startTime: "", endTime: "" },
+      { id: "exam-equal", title: "Quiz", type: "exam", date: "2027-02-13", startTime: "12:00", endTime: "12:00" },
+      { id: "exam-backwards", title: "Final", type: "exam", date: "2027-02-14", startTime: "15:00", endTime: "13:00" },
+    ],
+    semesterDates: term,
+    exportedAt: "2026-11-30T12:00:00.000Z",
+  }
+  const checked = parseJSONBackupDetailed(JSON.stringify(legacy))
+  assert.ok(checked.ok)
+  if (!checked.ok) return
+  assert.deepEqual(checked.dropped, [])
+  assert.deepEqual(checked.courses.map(c => c.id), legacy.courses.map(c => c.id))
+  assert.deepEqual(checked.studyBlocks.map(b => b.id), ["study-same"])
+  assert.deepEqual(checked.importantDates.map(d => d.id), legacy.importantDates.map(d => d.id))
+
+  // Kept as stored: times and credits the visitor can fix in the editor.
+  const byId = new Map(checked.courses.map(c => [c.id, c]))
+  assert.deepEqual([byId.get("same")?.startCT, byId.get("same")?.endCT], ["09:00", "09:00"])
+  assert.deepEqual([byId.get("reversed")?.startCT, byId.get("reversed")?.endCT], ["16:00", "08:00"])
+  assert.equal(byId.get("negative")?.credits, -5)
+  assert.equal(byId.get("huge")?.credits, 1_000_000_000)
+  // Difficulty cannot be edited on the page and the card cannot show 7 of 5 stars, so it is left out.
+  assert.equal(byId.get("hard")?.difficulty, undefined)
+  assert.equal(byId.get("easy")?.difficulty, undefined)
+
+  // Repaired: an empty optional time is not given; an end equal to its start means start only.
+  const dateById = new Map(checked.importantDates.map(d => [d.id, d]))
+  assert.deepEqual([dateById.get("exam-open")?.startTime, "endTime" in dateById.get("exam-open")!], ["12:00", false])
+  assert.equal("startTime" in dateById.get("deadline-blank")!, false)
+  assert.equal("endTime" in dateById.get("deadline-blank")!, false)
+  assert.deepEqual([dateById.get("exam-equal")?.startTime, "endTime" in dateById.get("exam-equal")!], ["12:00", false])
+  assert.deepEqual([dateById.get("exam-backwards")?.startTime, dateById.get("exam-backwards")?.endTime], ["15:00", "13:00"])
+
+  const fix = checked.needsFix.map(d => `${d.collection}:${d.id}`)
+  assert.deepEqual(fix, [
+    "courses:same", "courses:reversed", "courses:overnight", "courses:negative", "courses:huge", "courses:hard", "courses:easy",
+    "studyBlocks:study-same", "importantDates:exam-backwards",
+  ])
+  const message = (id: string) => checked.needsFix.find(d => d.id === id)!.message
+  assert.equal(message("same"), 'Course 1 ("Same start and end"): kept, but its end time is not after its start. Open it to fix.')
+  assert.equal(message("negative"), 'Course 4 ("Negative credits"): kept, but its credits of -5 are not between 0 and 30. Open it to fix.')
+  assert.equal(message("hard"), 'Course 6 ("Too hard"): kept without its difficulty of 7, which must be a whole number from 0 to 5.')
+  assert.equal(message("exam-backwards"), 'Important date 4 ("Final"): kept, but its end time is not after its start. Open it to fix.')
+
+  // The plain parser reports the same items as notes, not as skipped rows.
+  const plain = parseJSONBackup(JSON.stringify(legacy))
+  assert.deepEqual(plain?.errors, [])
+  assert.equal(plain?.notes?.length, 9)
+})
+
+test("a supplied collection that is not a list is refused, even when it is null", () => {
+  for (const input of [
+    { courses: null },
+    { version: 1, courses: [base], studyBlocks: null, importantDates: [] },
+    { courses: [base], importantDates: 5 },
+    { courses: {} },
+  ]) {
+    const checked = parseJSONBackupDetailed(JSON.stringify(input))
+    assert.equal(checked.ok, false, JSON.stringify(input))
+    if (!checked.ok) assert.match(checked.reasons[0]!, /must be a list/)
+  }
 })
 
 test("a reversed term is reported, not restored", () => {
