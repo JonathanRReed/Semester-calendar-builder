@@ -167,7 +167,7 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                             borderColor: "color-mix(in srgb, var(--rp-iris) 25%, transparent)",
                         }}
                     >
-                        <div className="flex items-center gap-2 mb-1" style={{ color: "var(--rp-iris)" }}>
+                        <div className="flex items-center gap-2 mb-1" style={{ color: "var(--iris-text)" }}>
                             <GraduationCap className="w-4 h-4" />
                             <span className="text-xs font-medium uppercase tracking-wide">Credits</span>
                         </div>

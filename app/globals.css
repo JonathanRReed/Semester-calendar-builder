@@ -83,6 +83,8 @@
   --muted: var(--rp-highlight-med);
   /* Dawn subtle (#797593) mixed halfway to Dawn text (#575279): small text reaches 4.5:1. */
   --muted-foreground: #686486;
+  /* Dawn iris (#907aa9) taken 60% toward Dawn text: iris-colored small text at 4.5:1. */
+  --iris-text: #6e628c;
   --accent: var(--rp-rose);
   --accent-foreground: #fffaf3;
   --destructive: var(--rp-love);
@@ -158,6 +160,7 @@
   --muted: var(--rp-highlight-med);
   /* Night subtle (#908caa) with 15% Night text (#e0def4): holds 4.5:1 on tinted cards. */
   --muted-foreground: #9c98b5;
+  --iris-text: var(--rp-iris);
   --accent: var(--rp-rose);
   --accent-foreground: var(--rp-base);
   --destructive: var(--rp-love);
