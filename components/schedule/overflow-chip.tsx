@@ -23,7 +23,7 @@ const timeRange = (event: ScheduleEvent) => {
 /** The overlapping events that don't fit side by side in a day column. */
 export function OverflowChip({ day, events, conflictingIds, onEventClick }: OverflowChipProps) {
   const [open, setOpen] = useState(false)
-  const label = `+${events.length} more`
+  const count = `+${events.length}`
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -31,9 +31,10 @@ export function OverflowChip({ day, events, conflictingIds, onEventClick }: Over
         <button
           type="button"
           className="h-full w-full rounded-xl border border-border bg-card/80 backdrop-blur-sm text-[11px] font-semibold text-foreground shadow-[var(--shadow-xs)] hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring flex items-start justify-center pt-1"
-          aria-label={`${label} overlapping events on ${day}`}
+          aria-label={`${count} more overlapping events on ${day}`}
+          title={`${events.length} more at this time`}
         >
-          {label}
+          {count}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-2" align="start">

@@ -34,6 +34,8 @@ export interface PlacedCard<T> {
   lanes: number
   /** The event starts before or ends after the visible hours. */
   clipped: boolean
+  /** Shares its slot with a "+N" chip: drawn wide, with the chip in a narrow strip. */
+  besideChip: boolean
 }
 
 export interface OverflowGroup<T> {
@@ -116,6 +118,7 @@ export function layoutDayEvents<T extends Timed>(events: readonly T[]): DayLayou
         lane,
         lanes,
         clipped: item.clipped,
+        besideChip: folded,
       })
     })
 
@@ -134,6 +137,13 @@ export function layoutDayEvents<T extends Timed>(events: readonly T[]): DayLayou
 
   return { cards, overflow, offHours }
 }
+
+/** Width of the "+N" strip beside a folded slot's card. */
+export const CHIP_PX = 34
+
+/** CSS box for a card that shares its slot with a "+N" chip, and for the chip. */
+export const besideChipBox = { left: "4px", width: `calc(100% - 8px - ${CHIP_PX + 3}px)` }
+export const chipBox = { left: `calc(100% - 4px - ${CHIP_PX}px)`, width: `${CHIP_PX}px` }
 
 /** CSS left and width for a lane, inset 4px from the column edges with a 3px gap. */
 export function laneBox(lane: number, lanes: number) {

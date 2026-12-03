@@ -10,6 +10,8 @@ import {
   GRID_START_MIN,
   SLOT_MIN,
   SLOT_PX,
+  besideChipBox,
+  chipBox,
   isAsyncEvent,
   laneBox,
   layoutDayEvents,
@@ -145,7 +147,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
         })}
 
         {/* Positioned events (draggable to move; bottom edge to resize) */}
-        {layout.cards.map(({ event, top, height, lane, lanes }) => {
+        {layout.cards.map(({ event, top, height, lane, lanes, besideChip }) => {
           const isDragging = drag?.id === event.id
           // 1px gap so back-to-back cards read as two events.
           const drawnHeight = Math.max(SLOT_PX / 2 - 1, height - 1)
@@ -158,7 +160,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
           return (
             <div
               key={event.id}
-              style={{ position: "absolute", top: `${top}px`, height: `${shownHeight}px`, zIndex: lane + 1, ...laneBox(lane, lanes), ...dragStyle }}
+              style={{ position: "absolute", top: `${top}px`, height: `${shownHeight}px`, zIndex: lane + 1, ...(besideChip ? besideChipBox : laneBox(lane, lanes)), ...dragStyle }}
               className={onUpdateTime ? "group/drag cursor-grab touch-none" : undefined}
               onPointerDown={onUpdateTime ? (e) => handlePointerDown(e, event) : undefined}
               onPointerMove={onUpdateTime ? handlePointerMove : undefined}
@@ -177,6 +179,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
                 onClick={() => onEventClick?.(event)}
                 hasConflict={conflictingIds.has(event.id)}
                 density={cardDensity(shownHeight)}
+                narrow={lanes > 1}
               />
               {onUpdateTime && (
                 <div
@@ -193,7 +196,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
         {layout.overflow.map((group) => (
           <div
             key={group.events.map((event) => event.id).join("|")}
-            style={{ position: "absolute", top: `${group.top}px`, height: `${Math.max(SLOT_PX / 2 - 1, group.height - 1)}px`, zIndex: group.lane + 1, ...laneBox(group.lane, group.lanes) }}
+            style={{ position: "absolute", top: `${group.top}px`, height: `${Math.max(SLOT_PX / 2 - 1, group.height - 1)}px`, zIndex: group.lane + 1, ...chipBox }}
           >
             <OverflowChip events={group.events} conflictingIds={conflictingIds} onEventClick={onEventClick} day={day} />
           </div>
