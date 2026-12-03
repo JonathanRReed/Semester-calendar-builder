@@ -357,6 +357,17 @@ test("a short building code or a room named outright is still a room on a later 
   }
 })
 
+test("a value under another label on a later meeting is not a room", () => {
+  // "Section: LEC 001" names a section and "Term" ends in "rm" but is not "Rm". Neither moves an online meeting.
+  for (const tail of ["| Section: LEC 001 | Location: Zoom", "| Term: Session 1 | Location: Zoom", "| Component: LAB 201", "| Type: LEC 2", "| Term: REC 105"]) {
+    const rows = [...parseSmartText(`KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 ${tail}`)]
+    assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["online", "Online"]], tail)
+  }
+  // A room named after its own label on the same line still wins.
+  const rows = [...parseSmartText("KIN 101 Intro to Fitness MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 | Section: LEC 001 | Room: REC 105")]
+  assert.deepEqual(rows.map((row) => [row.type, row.location]), [["online", "Online"], ["inperson", "REC 105"]])
+})
+
 test("a room whose name is also a label word is still a room", () => {
   // "Lab 201" and "Lab 12B" are rooms. Only a short plain number, as in "Lab 1", is a label.
   for (const room of ["Lab 201", "Lab 12B", "Lab 2.410", "Block 301", "Unit 105"]) {

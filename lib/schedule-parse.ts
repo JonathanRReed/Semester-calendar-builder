@@ -339,7 +339,9 @@ const PLACE_LABEL_RE = /^(?:location|room|building)\s*:/i
 // as "REC 105" or "LEC 2" is as likely a building, so it is read as a room, as it always was.
 const MEETING_NAME_RE = /^(?:group|section|week|part|session|lecture|recitation|discussion|tutorial|module|cohort|team|meeting|day|exam|quiz|test)\s?\d/i
 // "Room: REC 105" on the meeting line names the room outright, whatever the word is.
-const ROOM_LABEL_END_RE = /(?:room|rm|location|building|bldg)\s*[:#]?\s*$/i
+const ROOM_LABEL_END_RE = /\b(?:room|rm|location|building|bldg)\s*[:#]?\s*$/i
+// Any other label says what the value is, and it is not a room: "Section: LEC 001", "Term: Session 1".
+const OTHER_LABEL_END_RE = /[A-Za-z]\s*:\s*$/
 // Words that name either. Only a number of one or two digits makes them a label:
 // "Lab 1" is the first lab, "Lab 201" and "Lab 12B" are rooms.
 const MEETING_OR_PLACE_RE = /^(?:lab|unit|block|class)\s?\d{1,2}$/i
@@ -547,7 +549,10 @@ export function parseSmartText(text: string): SmartParseResult {
       const roomMatch = [...residual.matchAll(/\b([A-Z][A-Za-z]+\s?\d{1,4}[A-Za-z]?(?:\.\d+)?|[A-Z]{2,4}\s?\d{1,4}[A-Za-z]?(?:\.\d+)?)(?![\w.])/g)]
         .find((match) => {
           if (/^(?:section|sec)\b/i.test(match[0])) return false
-          if (!inherited || ROOM_LABEL_END_RE.test(residual.slice(0, match.index))) return true
+          if (!inherited) return true
+          const before = residual.slice(0, match.index)
+          if (ROOM_LABEL_END_RE.test(before)) return true
+          if (OTHER_LABEL_END_RE.test(before)) return false
           return !MEETING_NAME_RE.test(match[0]) && !MEETING_OR_PLACE_RE.test(match[0])
         })
       if (roomMatch) {
