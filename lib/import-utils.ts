@@ -609,7 +609,7 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
       return
     }
     if (endAt.date > start.date) {
-      result.errors.push(`${name}: ${RUNS_PAST_MIDNIGHT}, so it was not imported. Add it with Add Event.`)
+      result.errors.push(`${name}: ${RUNS_PAST_MIDNIGHT}, so it was not imported. Events must end on the day they start.`)
       return
     }
     if (endAt.date < start.date) {

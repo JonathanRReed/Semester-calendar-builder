@@ -305,3 +305,19 @@ test("a second meeting with its room on the same line is in person, even when th
   const rows = [...parseSmartText("CS 101 Computing MW 09:00-10:00 Online\nMeeting Patterns: Fri 11:00-12:00 Hall 201")]
   assert.deepEqual(rows.map((row) => [row.days.join(""), row.type, row.location]), [["MonWed", "online", "Online"], ["Fri", "inperson", "Hall 201"]])
 })
+
+test("a class that runs past midnight is refused with the same reason at every input", async () => {
+  const { timeRangeProblem, optionalTimeRangeProblem } = await import("@/lib/time-range-check")
+  const { parseCSVToSchedule } = await import("@/lib/import-utils")
+  const reason = /Events must end on the day they start\.?$/
+  // Add Event, Edit, Quick Add, Smart Paste rows and exam times on Add Date.
+  assert.match(timeRangeProblem("23:30", "00:30") ?? "", reason)
+  assert.match(optionalTimeRangeProblem("23:30", "00:30") ?? "", reason)
+  // Bulk Format and Smart Paste text.
+  const bulk = parsePipeCourseLine("CS 101 | Night Lab | Sun | 23:30-00:30")
+  assert.ok(!bulk.ok && reason.test(bulk.error), JSON.stringify(bulk))
+  const smart = parseSmartText("CS 101 Night Lab Sun 23:30-00:30")[0]
+  assert.match(smart?.timeIssue ?? "", reason)
+  // CSV.
+  assert.match(parseCSVToSchedule("Type,Title,Day,Start,End\ninperson,Night Lab,Sun,23:30,00:30").errors[0] ?? "", reason)
+})

@@ -207,7 +207,7 @@ export function parseTimeRange(input: string): TimeRangeResult {
   }
 
   if (toMinutes(end) <= toMinutes(start)) {
-    return { ok: false, error: `end time "${end}" is not after start "${start}"` }
+    return { ok: false, error: `end time "${end}" is not after start "${start}". Events must end on the day they start` }
   }
   return { ok: true, start, end }
 }

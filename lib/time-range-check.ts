@@ -1,6 +1,7 @@
 // One rule for every place a start and end are entered: the end must come after
-// the start. The wording matches Add Event's existing message.
-const END_TIME_MESSAGE = "End time must be after the start time."
+// the start on the same day. A class that runs past midnight is not supported, and the
+// message says so in the words the CSV and calendar imports use.
+const END_TIME_MESSAGE = "End time must be after the start time. Events must end on the day they start."
 const END_DATE_MESSAGE = "End date must be after the start date."
 export const MISSING_TIME_MESSAGE = "Add a start and end time."
 
