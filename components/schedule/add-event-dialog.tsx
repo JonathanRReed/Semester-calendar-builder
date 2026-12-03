@@ -13,6 +13,7 @@ import type { ScheduleEvent, CourseEvent, StudyBlock, DayOfWeek } from "@/types/
 import { DAYS } from "@/lib/constants"
 import { generateRecurringEvents } from "@/lib/schedule-utils"
 import { checkRecurringEventConflicts } from "@/lib/conflict-utils"
+import { timeRangeProblem } from "@/lib/time-range-check"
 
 interface AddEventDialogProps {
   isOpen: boolean
@@ -53,16 +54,6 @@ const INITIAL_FORM: FormData = {
   section: "",
   notes: "",
   credits: "",
-}
-
-const toMinutes = (value: string) => {
-  if (!value) return null
-  const [hoursStr, minutesStr] = value.split(":")
-  if (hoursStr == null || minutesStr == null) return null
-  const hours = Number(hoursStr)
-  const minutes = Number(minutesStr)
-  if (Number.isNaN(hours) || Number.isNaN(minutes)) return null
-  return hours * 60 + minutes
 }
 
 // Day button component for multi-select
@@ -164,16 +155,10 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
       return
     }
 
-    const startMinutes = toMinutes(formData.startCT)
-    const endMinutes = toMinutes(formData.endCT)
-
-    if (startMinutes == null || endMinutes == null) {
-      toast.error("Please enter valid start and end times.")
-      return
-    }
-
-    if (endMinutes <= startMinutes) {
-      toast.error("End time must be after the start time.")
+    // The shared rule: the end comes after the start on the same day.
+    const timeProblem = timeRangeProblem(formData.startCT, formData.endCT, { allowAsync: false })
+    if (timeProblem) {
+      toast.error(timeProblem)
       return
     }
 
