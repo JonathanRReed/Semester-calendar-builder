@@ -60,7 +60,6 @@ export function dateChipStyle(type: ImportantDate["type"]): CSSProperties {
   }
 }
 
-/** Subtle tinted surface for an important-date icon badge. */
 export function dateIconStyle(type: ImportantDate["type"]): CSSProperties {
   const token = DATE_TOKEN[type] ?? "--rp-pine"
   return {

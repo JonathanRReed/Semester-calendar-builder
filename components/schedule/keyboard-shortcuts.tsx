@@ -31,7 +31,6 @@ export function useKeyboardShortcuts({
         (event: KeyboardEvent) => {
             if (!enabled) return
 
-            // Don't trigger shortcuts when typing in inputs
             const target = event.target as HTMLElement
             if (
                 target.tagName === "INPUT" ||
@@ -44,7 +43,6 @@ export function useKeyboardShortcuts({
 
             const key = event.key.toLowerCase()
 
-            // Handle Ctrl/Cmd shortcuts
             if (event.ctrlKey || event.metaKey) {
                 switch (key) {
                     case "p":
@@ -59,7 +57,6 @@ export function useKeyboardShortcuts({
                 return
             }
 
-            // Don't trigger other shortcuts when modifiers are pressed
             if (event.altKey) {
                 return
             }
@@ -94,9 +91,6 @@ export function useKeyboardShortcuts({
     }, [enabled, handleKeyDown])
 }
 
-/**
- * A small keyboard hint component to show next to buttons
- */
 export function KeyboardHint({ shortcut }: { shortcut: string }) {
     return (
         <kbd className="hidden sm:inline-flex ml-1.5 px-1.5 py-0.5 text-[10px] font-mono bg-secondary/50 border border-border/50 rounded text-muted-foreground">
@@ -105,9 +99,6 @@ export function KeyboardHint({ shortcut }: { shortcut: string }) {
     )
 }
 
-/**
- * Help text showing all available shortcuts
- */
 export function KeyboardShortcutsHelp() {
     const shortcuts = [
         { key: "A", description: "Add new event" },

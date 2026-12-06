@@ -45,7 +45,6 @@ export function EditEventDialog({
   const [showModeDialog, setShowModeDialog] = useState(false)
   const [pendingAction, setPendingAction] = useState<"save" | "delete" | null>(null)
 
-  // Check if this event is part of a recurrence group
   const isRecurring = event ? isRecurringEvent(event) : false
   const recurrenceGroupId = event?.recurrenceGroupId
   const siblingEvents = recurrenceGroupId
@@ -53,7 +52,6 @@ export function EditEventDialog({
     : []
   const siblingCount = siblingEvents.length
 
-  // Initialize form data when event changes
   useEffect(() => {
     if (event) {
       setFormData({ ...event })
@@ -68,7 +66,6 @@ export function EditEventDialog({
     if (!event || !formData.title || !formData.day || !formData.startCT || !formData.endCT) return
     if (timeProblem) return
 
-    // If recurring and we haven't chosen a mode yet, show the mode dialog
     if (isRecurring && editMode === null && siblingCount > 1) {
       setPendingAction("save")
       setShowModeDialog(true)
@@ -76,7 +73,6 @@ export function EditEventDialog({
     }
 
     if (editMode === "all" && recurrenceGroupId && onSaveAll) {
-      // Apply changes to all events in the group
       const updatedEvents = siblingEvents.map(siblingEvent => ({
         ...siblingEvent,
         title: formData.title!,
@@ -97,7 +93,6 @@ export function EditEventDialog({
 
       onSaveAll(updatedEvents, recurrenceGroupId)
     } else {
-      // Save single event
       onSave({ ...event, ...formData } as ScheduleEvent)
     }
 
@@ -108,7 +103,6 @@ export function EditEventDialog({
   const handleDelete = () => {
     if (!event) return
 
-    // If recurring and we haven't chosen a mode yet, show the mode dialog
     if (isRecurring && editMode === null && siblingCount > 1) {
       setPendingAction("delete")
       setShowModeDialog(true)
@@ -129,9 +123,7 @@ export function EditEventDialog({
     setEditMode(mode)
     setShowModeDialog(false)
 
-    // Execute the pending action
     if (pendingAction === "save") {
-      // Re-trigger save with mode set
       setTimeout(() => {
         if (event && formData.title && formData.day && formData.startCT && formData.endCT && !timeRangeProblem(formData.startCT, formData.endCT)) {
           if (mode === "all" && recurrenceGroupId && onSaveAll) {
@@ -183,7 +175,6 @@ export function EditEventDialog({
 
   const isStudyBlock = event.type === "study"
 
-  // Mode selection dialog for recurring events
   if (showModeDialog) {
     return (
       <Dialog open={true} onOpenChange={() => { setShowModeDialog(false); setPendingAction(null) }}>

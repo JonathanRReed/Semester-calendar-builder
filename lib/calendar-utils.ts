@@ -87,7 +87,6 @@ function isoDayNumber(value: string): number | null {
   return ms / MS_PER_DAY
 }
 
-/** Day number of the local calendar date of an instant. */
 function localDayNumber(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY
 }
@@ -132,7 +131,6 @@ export function semesterWeekInfo(startIso: string, endIso: string, now: Date): S
 }
 
 
-/** Whether a weekday falls inside a clipped semester week. */
 export function isWeekdayInWeek(day: string, week: SemesterWeek): boolean {
   const rank = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(day)
   const start = (week.startDate.getDay() + 6) % 7

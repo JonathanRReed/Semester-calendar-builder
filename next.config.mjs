@@ -11,7 +11,6 @@ const nextConfig = {
   // React Compiler: automatic memoization, no manual useMemo/useCallback needed.
   reactCompiler: true,
 
-  // Strip console.log from production bundles, keep error/warn.
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production' ? {
       exclude: ['error', 'warn'],

@@ -51,7 +51,6 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
     const start = new Date(startDate + "T00:00:00")
     const end = new Date(endDate + "T00:00:00")
 
-    // If same month, combine nicely
     if (start.getMonth() === end.getMonth()) {
       return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${end.getDate()}`
     }
@@ -69,7 +68,6 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
 
   const sortedDates = [...dates].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
-  // Count by type for quick stats
   const breakCount = dates.filter(d => d.type === "break").length
   const examCount = dates.filter(d => d.type === "exam").length
   const finalsCount = dates.filter(d => d.type === "finals").length
@@ -100,12 +98,10 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
             </Button>
           </div>
 
-          {/* Info text explaining this section */}
           <p className="text-xs text-muted-foreground mt-2">
             Track specific dates, multi-day breaks, and testing periods.
           </p>
 
-          {/* Quick add buttons */}
           <div className="flex flex-wrap gap-2 mt-3">
             <Button
               variant="outline"
@@ -147,7 +143,6 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
         </CardHeader>
 
         <CardContent className="space-y-2.5">
-          {/* Stats summary if there are dates */}
           {dates.length > 0 && (
             <div className="flex flex-wrap gap-2 pb-2 border-b border-border/30 mb-3">
               {finalsCount > 0 && (
@@ -177,7 +172,6 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
             </div>
           )}
 
-          {/* Empty state */}
           {dates.length === 0 && (
             <div className="text-center py-4 text-muted-foreground">
               <Calendar className="w-8 h-8 mx-auto mb-2 opacity-40" />
@@ -186,7 +180,6 @@ export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: O
             </div>
           )}
 
-          {/* Date list */}
           {sortedDates.map((date, index) => {
             const isMultiDay = !!date.endDate
             const daysCount = getDaysCount(date.date, date.endDate)

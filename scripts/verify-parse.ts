@@ -73,7 +73,6 @@ if (line.ok) {
 assert(parsePipeCourseLine("CS 101 | Intro | XYZ | 9:30-10:45").ok === false, "pipe bad days → error")
 assert(parsePipeCourseLine("just a title").ok === false, "pipe too few parts → error")
 
-// --- fixtures for round-trips ---
 const groupId = "grp-cs101"
 const mwf: CourseEvent[] = (["Mon", "Wed", "Fri"] as const).map((day, i) => ({
   id: `cs-${i}`, title: "CS 101, Intro", courseCode: "CS 101", section: "001",

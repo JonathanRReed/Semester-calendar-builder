@@ -22,7 +22,6 @@ function assert(cond: boolean, msg: string) {
   }
 }
 
-// --- fixtures ---
 const groupId = "grp-cs101"
 const mwf: CourseEvent[] = (["Mon", "Wed", "Fri"] as const).map((day, i) => ({
   id: `cs-${i}`,
@@ -60,13 +59,11 @@ const ics = generateICSFile([...mwf, asyncCourse, longStudy], importantDates, se
 
 console.log("ICS export checks:")
 
-// Structural
 assert(ics.startsWith("BEGIN:VCALENDAR"), "starts with BEGIN:VCALENDAR")
 assert(ics.endsWith("END:VCALENDAR\r\n"), "ends with END:VCALENDAR and a final CRLF")
 const vevents = (ics.match(/BEGIN:VEVENT/g) || []).length
 assert(vevents === 5, `5 VEVENTs (1 class + 1 study + 3 dates), got ${vevents}`)
 
-// Recurrence consolidation
 assert(ics.includes("RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR"), "MWF consolidated into one BYDAY rule")
 assert(ics.includes(";UNTIL=20251212T235959"), "RRULE bounded by semester end (floating UNTIL)")
 
@@ -78,14 +75,11 @@ assert(!/DTSTART:\d{8}T\d{6}Z/.test(ics), "DTSTART times are floating (no Z)")
 // EXDATE for a break that lands on a class day (Labor Day Mon 09-01)
 assert(ics.includes("EXDATE:") && ics.includes("20250901T090000"), "break day excluded via EXDATE")
 
-// Escaping
 assert(ics.includes("SUMMARY:CS 101\\, Intro"), "comma in SUMMARY escaped as \\,")
 
-// All-day important date (deadline): DTEND is next day
 assert(ics.includes("DTSTART;VALUE=DATE:20250915"), "all-day deadline DTSTART;VALUE=DATE")
 assert(ics.includes("DTEND;VALUE=DATE:20250916"), "all-day deadline DTEND = next day")
 
-// Timed exam important date
 assert(ics.includes("DTSTART:20251008T140000"), "timed exam DTSTART")
 assert(ics.includes("DTEND:20251008T160000"), "timed exam DTEND")
 
@@ -95,10 +89,8 @@ const tooLong = ics.split("\r\n").filter((l) => enc.encode(l).length > 75)
 assert(tooLong.length === 0, `all lines <=75 octets (offenders: ${tooLong.length})`)
 assert(ics.includes("\r\n "), "long line was folded (continuation with leading space)")
 
-// CRLF line endings
 assert(ics.includes("\r\n"), "uses CRLF line endings")
 
-// Summary
 const summary = summarizeIcsExport([...mwf, asyncCourse, longStudy], importantDates, semester)
 assert(summary.classGroups === 1, `classGroups=1 (CS only), got ${summary.classGroups}`)
 assert(summary.studyGroups === 1, `studyGroups=1, got ${summary.studyGroups}`)
@@ -107,19 +99,16 @@ assert(summary.importantDatesExported === 3, `importantDatesExported=3, got ${su
 assert(summary.breakExclusions >= 1, `breakExclusions>=1, got ${summary.breakExclusions}`)
 assert(summary.hasSemester === true, "hasSemester true")
 
-// No-semester fallback: still produces a file, no UNTIL
 const icsNoSem = generateICSFile(mwf, [], null)
 assert(icsNoSem.includes("BYDAY=MO,WE,FR"), "no-semester: still consolidates days")
 assert(!icsNoSem.includes("UNTIL="), "no-semester: omits UNTIL")
 
-// --- CSV ---
 console.log("CSV export checks:")
 const csv = generateCSV([...mwf], importantDates)
 assert(csv.split("\n")[0]?.includes("Recurrence Group") ?? false, "CSV header has Recurrence Group")
 assert(csv.includes('"Paper Due, final"'), "CSV quotes a field containing a comma")
 assert(csv.includes(groupId), "CSV includes recurrenceGroupId for round-trip")
 
-// --- helpers ---
 console.log("helper checks:")
 assert(escapeICS("a,b;c\\d\ne") === "a\\,b\\;c\\\\d\\ne", "escapeICS handles , ; \\ and newline")
 assert(enc.encode(foldLine("A".repeat(200)).split("\r\n ")[0] ?? "").length <= 75, "foldLine first segment <=75 octets")

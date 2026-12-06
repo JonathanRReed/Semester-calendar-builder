@@ -24,7 +24,6 @@ export function creditBadge(courses: CourseEvent[]) {
 export function CreditsDisplay({ courses, className }: CreditsDisplayProps) {
     const { totalCredits, loadStatus, hasCredits, missingCount } = useMemo(() => creditBadge(courses), [courses])
 
-    // Don't show if no courses have credits defined
     if (!hasCredits) {
         return null
     }

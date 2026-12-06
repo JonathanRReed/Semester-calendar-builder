@@ -1,7 +1,6 @@
 import { formatTime } from "@/lib/schedule-utils"
 
 export function TimeAxis() {
-  // Generate time slots from 8 AM to 10 PM
   const timeSlots = []
   for (let hour = 8; hour <= 22; hour++) {
     timeSlots.push({ hour, minute: 0 })
@@ -12,10 +11,8 @@ export function TimeAxis() {
 
   return (
     <div className="flex flex-col">
-      {/* Header spacer */}
       <div className="h-16 border-b border-border" />
 
-      {/* Time labels */}
       {timeSlots.map(({ hour, minute }) => (
         <div
           key={`${hour}-${minute}`}

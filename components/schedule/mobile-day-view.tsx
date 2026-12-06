@@ -37,7 +37,6 @@ export function MobileDayView({ events, conflictingIds, onEventClick, weekDates 
 
   return (
     <div className="bg-card/50 border border-border/50 rounded-lg backdrop-blur-sm">
-      {/* Day navigation header */}
       <div className="flex items-center justify-between p-4 border-b border-border/50">
         <Button variant="ghost" size="sm" onClick={prevDay} className="text-muted-foreground hover:text-foreground" aria-label="Previous day">
           <ChevronLeft className="w-4 h-4" />
@@ -62,7 +61,6 @@ export function MobileDayView({ events, conflictingIds, onEventClick, weekDates 
         </Button>
       </div>
 
-      {/* Day dots indicator */}
       <div className="flex justify-center py-1 border-b border-border/50" role="tablist" aria-label="Select day of week">
         {DAYS.map((day, index) => (
           <button
@@ -81,7 +79,6 @@ export function MobileDayView({ events, conflictingIds, onEventClick, weekDates 
         ))}
       </div>
 
-      {/* Events list */}
       <div className="p-4 space-y-3 min-h-[300px]">
         {dayEvents.length === 0 ? (
           <div className="text-center text-muted-foreground py-8">

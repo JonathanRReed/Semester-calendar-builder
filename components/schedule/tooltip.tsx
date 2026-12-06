@@ -25,7 +25,6 @@ export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipP
       let x = clientX + 10
       let y = clientY + 10
 
-      // Adjust if tooltip would go off screen
       if (x + rect.width > viewportWidth) {
         x = clientX - rect.width - 10
       }

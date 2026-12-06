@@ -4,7 +4,6 @@ import { Plus, Calendar, Clock, BookOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { eventVisual } from "@/lib/event-theme"
 
-// Example ghost events to show in empty state
 const GHOST_EVENTS = [
     { day: "Mon", title: "Morning Class", time: "9:00 AM", type: "inperson" as const },
     { day: "Mon", title: "Study Session", time: "2:00 PM", type: "study" as const },
@@ -36,7 +35,6 @@ export function EmptyState({ onAddEvent, onLoadExample }: EmptyStateProps) {
 
     return (
         <div className="relative">
-            {/* Ghost calendar preview */}
             <div className="absolute inset-0 pointer-events-none opacity-40">
                 <div className="grid grid-cols-5 gap-3">
                     {days.map((day) => (
@@ -54,7 +52,6 @@ export function EmptyState({ onAddEvent, onLoadExample }: EmptyStateProps) {
                 </div>
             </div>
 
-            {/* Main CTA overlay */}
             <div className="relative z-10 flex flex-col items-center justify-center min-h-[400px] text-center px-4">
                 <div className="glass-card p-8 rounded-2xl max-w-md mx-auto shadow-lg">
                     <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-linear-to-br from-primary/20 to-primary/5 flex items-center justify-center">

@@ -71,7 +71,6 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
     }
   }
 
-  // Open a review step before generating the calendar file.
   const handleExportICS = async () => {
     const exports = await loadExportsOrSay()
     if (!exports) return
@@ -80,7 +79,6 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
     setReviewOpen(true)
   }
 
-  // Each export saves its file here and shows one success toast.
   const handleConfirmICS = async () => {
     const exports = await loadExportsOrSay()
     if (!exports) return
