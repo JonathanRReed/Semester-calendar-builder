@@ -23,7 +23,6 @@ export function BackupReminder({ onExport, className }: BackupReminderProps) {
         setLastExportDate(exportDate)
     }, [])
 
-    // Don't show if recently exported or dismissed
     if (daysSinceExport === null || isDismissed) {
         return null
     }

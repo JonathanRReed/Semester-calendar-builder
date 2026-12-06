@@ -33,8 +33,6 @@ function isAsync(event: ScheduleEvent): boolean {
   return event.startCT === "00:00" && event.endCT === "00:00"
 }
 
-// --- RFC 5545 text helpers ---------------------------------------------------
-
 /** Escape a text value per RFC 5545 §3.3.11 (backslash first). */
 export function escapeICS(text: string): string {
   return String(text ?? "")
@@ -80,7 +78,6 @@ function dayNumber(s: string): number {
   return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / MS_PER_DAY
 }
 
-/** Calendar day number of the local date of an instant. */
 function localDayNumber(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / MS_PER_DAY
 }
@@ -115,15 +112,12 @@ function utcStamp(date: Date): string {
   return date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z"
 }
 
-/** First day on/after `from` whose weekday is in `days`. */
 function firstOccurrence(from: number, days: Set<DayOfWeek>): number {
   for (let i = 0; i < 7; i++) {
     if (days.has(weekdayOf(from + i))) return from + i
   }
   return from
 }
-
-// --- grouping ----------------------------------------------------------------
 
 // Meetings that are not linked still export as one weekly series when they are the same
 // class at the same time and place. The calendar dates are the same either way, and it
@@ -185,8 +179,6 @@ function groupMeetings(events: ScheduleEvent[]): ScheduleEvent[][] {
   return groups
 }
 
-// --- summary (used by the review-before-export dialog) -----------------------
-
 export interface IcsSummary {
   /** Recurring class series (courses only). */
   classGroups: number
@@ -241,7 +233,6 @@ function buildIcs(
     semester: semester ?? null,
   }
 
-  // --- recurring classes / study blocks (grouped) ---
   const scheduled: ScheduleEvent[] = []
   for (const event of events) {
     if (isAsync(event)) summary.asyncSkipped++
@@ -362,13 +353,11 @@ function buildIcs(
     if ("section" in rep && rep.section) lines.push(`X-SCB-SECTION:${escapeICS(rep.section)}`)
     if (credits) lines.push(`X-SCB-CREDITS:${credits}`)
 
-    // Weekly recurrence across the semester.
     const byday = sortedDays.map((d) => DAY_TO_RRULE[d]).join(",")
     let rrule = `RRULE:FREQ=WEEKLY;BYDAY=${byday}`
     if (untilFloating) rrule += `;UNTIL=${untilFloating}`
     lines.push(rrule)
 
-    // Exclude break/finals days that land on a class weekday within the range.
     const exdates: string[] = []
     for (const breakDay of [...breakDays].sort((a, b) => a - b)) {
       if (!days.has(weekdayOf(breakDay))) continue
@@ -386,7 +375,6 @@ function buildIcs(
     lines.push("END:VEVENT")
   }
 
-  // --- important dates (all-day or timed) ---
   for (const d of importantDates) {
     const start = dayNumber(d.date)
     const uid = `${d.id}@semester-calendar-builder`
@@ -420,7 +408,6 @@ function buildIcs(
   return { content, summary }
 }
 
-/** Generate a complete iCalendar file string. */
 export function generateICSFile(
   events: ScheduleEvent[],
   importantDates: ImportantDate[] = [],
@@ -463,9 +450,6 @@ export function downloadJSONBackup(
   toast.success("Backup downloaded", { description: "Re-import it any time from Manage Data" })
 }
 
-// ==========================================
-// PNG export
-// ==========================================
 export async function exportToPNG(elementId: string): Promise<void> {
   const element = document.getElementById(elementId)
   if (!element) throw new Error("The schedule is not available. Refresh the page and try again.")
@@ -502,9 +486,6 @@ export async function exportToPNG(elementId: string): Promise<void> {
   }
 }
 
-// ==========================================
-// Text summary export
-// ==========================================
 const DAY_LABELS: DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 export function generateTextSummary(events: ScheduleEvent[], importantDates: ImportantDate[] = []): string {
@@ -601,10 +582,6 @@ function fallbackCopyTextToClipboard(text: string) {
 
   document.body.removeChild(textArea)
 }
-
-// ==========================================
-// CSV export (lossless round-trip with lib/import-utils.ts)
-// ==========================================
 
 // A spreadsheet runs a cell that starts with = + - @ tab or CR as a formula. Put an
 // apostrophe in front so it shows as text. The CSV reader removes exactly one again,

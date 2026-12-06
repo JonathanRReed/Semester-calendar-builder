@@ -81,11 +81,9 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
   })
   const [isMultiDay, setIsMultiDay] = useState(false)
 
-  // Update type when presetType changes
   useEffect(() => {
     if (isOpen && presetType) {
       setFormData(prev => ({ ...prev, type: presetType }))
-      // Auto-enable multi-day for break and finals types
       if (presetType === "break" || presetType === "finals") {
         setIsMultiDay(true)
       }
@@ -140,7 +138,6 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
 
   const handleTypeChange = (value: ImportantDate["type"]) => {
     setFormData(prev => ({ ...prev, type: value }))
-    // Auto-enable multi-day for break and finals types
     if (value === "break" || value === "finals") {
       setIsMultiDay(true)
     }
@@ -223,7 +220,6 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
             </Select>
           </div>
 
-          {/* Multi-day toggle */}
           <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/30 border border-border/30">
             <div>
               <Label htmlFor="multi-day" className="text-foreground font-medium">
@@ -275,7 +271,6 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
 
           <FieldError message={dateProblem} />
 
-          {/* Day count indicator */}
           {isMultiDay && formData.date && formData.endDate && dayCount > 0 && (
             <div className="text-xs text-muted-foreground text-center py-1">
               📅 {dayCount} day{dayCount !== 1 ? "s" : ""} total

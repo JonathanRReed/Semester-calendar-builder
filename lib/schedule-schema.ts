@@ -55,7 +55,6 @@ export const semesterDatesSchema = z.object({
   endDate: z.string(),
 })
 
-/** Validate an array, keeping valid items and counting the rest. */
 function filterValid<T>(schema: z.ZodType<T>, input: unknown): { items: T[]; dropped: number } {
   if (!Array.isArray(input)) return { items: [], dropped: 0 }
   const items: T[] = []
@@ -76,7 +75,6 @@ export interface ValidatedSchedule {
   dropped: number
 }
 
-/** Validate a loosely-typed schedule object from storage or a backup file. */
 export function validateSchedule(input: {
   courses?: unknown
   studyBlocks?: unknown

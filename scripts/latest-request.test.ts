@@ -15,7 +15,6 @@ function picker() {
     const request = requests.next()
     return {
       request,
-      /** The file finished reading. */
       read: (partial: boolean) => afterRead(name, request, partial),
     }
   }

@@ -202,7 +202,6 @@ test("a second meeting pattern for a course keeps its own days and time", () => 
     rows.map(r => [r.courseCode, r.title, r.days, r.startCT, r.endCT, r.line]),
     [["ART 100", "Seminar", ["Mon", "Wed"], "09:00", "10:00", 1], ["ART 100", "Seminar", ["Fri"], "11:00", "12:00", 2]],
   )
-  // Days and time on separate lines, twice.
   const split = parseSmartText("CHEM 110 Lecture\nDays: MW\nTime: 9:00-9:50\nDays: F\nTime: 13:00-15:50\nLocation: SCI 120")
   assert.deepEqual(
     split.map(r => [r.courseCode, r.days, r.startCT, r.endCT, r.location]),
@@ -313,12 +312,10 @@ test("a class that runs past midnight is refused with the same reason at every i
   // Add Event, Edit, Quick Add, Smart Paste rows and exam times on Add Date.
   assert.match(timeRangeProblem("23:30", "00:30") ?? "", reason)
   assert.match(optionalTimeRangeProblem("23:30", "00:30") ?? "", reason)
-  // Bulk Format and Smart Paste text.
   const pipe = parsePipeCourseLine("CS 101 | Night Lab | Sun | 23:30-00:30")
   assert.ok(!pipe.ok && reason.test(pipe.error), JSON.stringify(pipe))
   const smart = parseSmartText("CS 101 Night Lab Sun 23:30-00:30")[0]
   assert.match(smart?.timeIssue ?? "", reason)
-  // CSV.
   assert.match(parseCSVToSchedule("Type,Title,Day,Start,End\ninperson,Night Lab,Sun,23:30,00:30").errors[0] ?? "", reason)
 })
 

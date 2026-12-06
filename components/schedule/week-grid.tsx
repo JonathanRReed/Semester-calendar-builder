@@ -86,7 +86,6 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
 
   // Compute conflicts once for the whole grid (was previously recomputed per day column).
   const conflictingIds = React.useMemo(() => getConflictingEventIds(events), [events])
-  // Filter events by type filter + search term
   const filteredEvents = React.useMemo(() =>
     events.filter((event) => {
       if (!eventMatchesSearch(event, searchTerm)) return false
@@ -102,13 +101,11 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
 
   return (
     <>
-      {/* Mobile view */}
       <div className="block lg:hidden">
         <MobileDayView events={filteredEvents} conflictingIds={conflictingIds} onEventClick={onEventClick} weekDates={weekDates} />
       </div>
 
       <div className="hidden lg:block">
-        {/* Week navigation (only when semester dates are set) */}
         {weekInfo && (
           <div className="flex items-center justify-center gap-3 mb-3">
             <Button
@@ -141,12 +138,10 @@ export const WeekGrid = React.memo(function WeekGrid({ events, activeFilter, sea
         <div className="glass-card rounded-lg overflow-hidden scale-in">
           <div className="overflow-x-auto" data-png-scroll-region>
             <div className="grid grid-cols-[64px_repeat(7,minmax(78px,1fr))] min-h-[600px] min-w-[616px]">
-              {/* Time axis */}
               <div className="border-r border-border/50 bg-secondary/40">
                 <TimeAxis />
               </div>
 
-              {/* Day columns */}
               {DAYS.map((day, index) => {
                 const dayEvents = filteredEvents.filter((event) => event.day === day)
                 return (

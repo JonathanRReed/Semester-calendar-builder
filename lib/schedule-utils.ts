@@ -152,7 +152,6 @@ export function saveScheduleData(
   importantDates: ImportantDate[] = [],
   semesterDates?: SemesterDates | null,
 ): SaveResult {
-  // Preserve stored semester dates unless explicitly overridden.
   const semester = semesterDates !== undefined ? semesterDates : readDoc().semesterDates
   return writeDoc({ courses, studyBlocks, importantDates, semesterDates: semester })
 }
@@ -203,10 +202,6 @@ export function saveSemesterDates(dates: SemesterDates | null): SaveResult {
   return writeDoc({ ...current, semesterDates: dates })
 }
 
-// ==========================================
-// Undo history — a small ring buffer of recent snapshots
-// ==========================================
-
 export function pushHistorySnapshot(snapshot: StoredSchedule): void {
   if (!isBrowser()) return
   try {
@@ -233,13 +228,6 @@ export function popHistorySnapshot(): StoredSchedule | null {
   }
 }
 
-// ==========================================
-// Recurring Events Utilities
-// ==========================================
-
-/**
- * Generate multiple events from a recurring pattern
- */
 export function generateRecurringEvents<T extends Omit<ScheduleEvent, "id" | "day">>(
   baseEvent: T,
   days: DayOfWeek[]
@@ -254,9 +242,6 @@ export function generateRecurringEvents<T extends Omit<ScheduleEvent, "id" | "da
   }))
 }
 
-/**
- * Delete all events in a recurrence group
- */
 export function deleteRecurrenceGroup<T extends { id: string; recurrenceGroupId?: string }>(
   events: T[],
   recurrenceGroupId: string
@@ -264,16 +249,10 @@ export function deleteRecurrenceGroup<T extends { id: string; recurrenceGroupId?
   return events.filter((event) => event.recurrenceGroupId !== recurrenceGroupId)
 }
 
-/**
- * Check if an event is part of a recurrence group
- */
 export function isRecurringEvent(event: ScheduleEvent): boolean {
   return !!event.recurrenceGroupId
 }
 
-/**
- * Get all events in the same recurrence group
- */
 export function getRecurrenceGroupEvents(
   events: ScheduleEvent[],
   recurrenceGroupId: string
@@ -281,13 +260,6 @@ export function getRecurrenceGroupEvents(
   return events.filter((event) => event.recurrenceGroupId === recurrenceGroupId)
 }
 
-// ==========================================
-// Backup Tracking Utilities
-// ==========================================
-
-/**
- * Save the timestamp of the last export
- */
 export function saveLastExportTimestamp(): void {
   if (!isBrowser()) return
 
@@ -300,9 +272,6 @@ export function saveLastExportTimestamp(): void {
   }
 }
 
-/**
- * Load schedule metadata
- */
 export function loadScheduleMetadata(): ScheduleMetadata {
   if (!isBrowser()) {
     return { createdAt: new Date().toISOString() }
@@ -313,7 +282,6 @@ export function loadScheduleMetadata(): ScheduleMetadata {
     if (stored) {
       return JSON.parse(stored)
     }
-    // Initialize metadata if not present
     const newMetadata: ScheduleMetadata = {
       createdAt: new Date().toISOString(),
     }
@@ -332,7 +300,6 @@ export function getBackupReminderDays(): number | null {
   const metadata = loadScheduleMetadata()
 
   if (!metadata.lastExportedAt) {
-    // If never exported, calculate from creation date
     const createdDate = new Date(metadata.createdAt)
     const daysSinceCreation = Math.floor(
       (Date.now() - createdDate.getTime()) / (1000 * 60 * 60 * 24)
@@ -348,9 +315,6 @@ export function getBackupReminderDays(): number | null {
   return daysSinceExport >= BACKUP_REMINDER_DAYS ? daysSinceExport : null
 }
 
-/**
- * Format the last export date for display
- */
 export function formatLastExportDate(): string | null {
   const metadata = loadScheduleMetadata()
 
@@ -365,10 +329,6 @@ export function formatLastExportDate(): string | null {
     year: "numeric",
   })
 }
-
-// ==========================================
-// Credit Hour Utilities
-// ==========================================
 
 export interface CourseSummary {
   /** Stable identity: the normalised course code, else the recurrence group, else the title. */
@@ -418,7 +378,6 @@ export function summarizeCourses(events: ScheduleEvent[]): CourseSummary[] {
   return [...courses.values()]
 }
 
-/** How many distinct courses a schedule holds (see summarizeCourses). */
 export function countUniqueCourses(events: ScheduleEvent[]): number {
   return summarizeCourses(events).length
 }

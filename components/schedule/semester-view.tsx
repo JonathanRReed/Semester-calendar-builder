@@ -26,14 +26,12 @@ function formatShortDate(date: Date, withYear = false): string {
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 const ALL_DAYS = [...WEEKDAYS, "Sat", "Sun"]
 
-// Check if a date or date range overlaps with a week
 function doesDateOverlapWeek(importantDate: ImportantDate, weekStart: Date, weekEnd: Date): boolean {
     const start = new Date(importantDate.date + "T00:00:00")
     const end = importantDate.endDate
         ? new Date(importantDate.endDate + "T00:00:00")
         : start
 
-    // Check if ranges overlap
     return start <= weekEnd && end >= weekStart
 }
 
@@ -46,7 +44,6 @@ export function SemesterView({
     const now = useCurrentTime()
     const weeks = useMemo(() => generateSemesterWeeks(semesterStart, semesterEnd), [semesterStart, semesterEnd])
 
-    // Group events by day
     const eventsByDay = useMemo(() => {
         const map = new Map<string, ScheduleEvent[]>()
         for (const event of events) {
@@ -61,12 +58,10 @@ export function SemesterView({
     const days = eventsByDay.has("Sat") || eventsByDay.has("Sun") ? ALL_DAYS : WEEKDAYS
     const spansYears = semesterStart.slice(0, 4) !== semesterEnd.slice(0, 4)
 
-    // Get important dates that overlap with a week
     const getDatesForWeek = (weekStart: Date, weekEnd: Date) => {
         return importantDates.filter((d) => doesDateOverlapWeek(d, weekStart, weekEnd))
     }
 
-    // Get current week
     const currentWeekIndex = useMemo(() => {
         if (!now) return -1
         return weeks.findIndex((w) => isDateInWeek(now, w))
@@ -114,13 +109,11 @@ export function SemesterView({
 
     return (
         <div className="space-y-3">
-            {/* Semester summary */}
             <div className="flex items-center justify-between text-sm text-muted-foreground mb-4">
                 <span>{formatShortDate(new Date(semesterStart + "T00:00:00"), spansYears)} - {formatShortDate(new Date(semesterEnd + "T00:00:00"), spansYears)}</span>
                 <span>{weeks.length} weeks total</span>
             </div>
 
-            {/* Week rows */}
             <div className="space-y-2">
                 {weeks.map((week, index) => {
                     const weekDates = getDatesForWeek(week.startDate, week.endDate)
@@ -140,7 +133,6 @@ export function SemesterView({
               `}
                         >
                             <div className="flex items-start gap-4">
-                                {/* Week number */}
                                 <div className={`
                   w-14 h-14 rounded-lg flex flex-col items-center justify-center flex-shrink-0
                   ${isCurrentWeek
@@ -156,9 +148,7 @@ export function SemesterView({
                                     <span className="text-xl font-bold">{week.weekNumber}</span>
                                 </div>
 
-                                {/* Week content */}
                                 <div className="flex-1 min-w-0">
-                                    {/* Date range */}
                                     <div className="text-xs text-muted-foreground mb-2">
                                         {formatShortDate(week.startDate, spansYears)} - {formatShortDate(week.endDate, spansYears)}
                                         {isCurrentWeek && (
@@ -166,7 +156,6 @@ export function SemesterView({
                                         )}
                                     </div>
 
-                                    {/* Important dates for this week */}
                                     {weekDates.length > 0 && (
                                         <div className="flex flex-wrap gap-1.5 mb-2">
                                             {weekDates.map((d) => (
@@ -182,7 +171,6 @@ export function SemesterView({
                                         </div>
                                     )}
 
-                                    {/* Daily class summary */}
                                     <div className="flex gap-1">
                                         {days.map((day) => {
                                             const inTerm = isWeekdayInWeek(day, week)
