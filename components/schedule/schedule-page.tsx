@@ -102,7 +102,6 @@ export default function SchedulePage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [showHeaderPanels, setShowHeaderPanels] = useState(true)
 
-  // Dialog states
   const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -155,7 +154,6 @@ export default function SchedulePage() {
     target.focus()
   }
 
-  // Refs for quick actions
   const dataManagementRef = useRef<DataManagementHandle>(null)
   const exportMenuRef = useRef<HTMLButtonElement>(null)
 
@@ -298,13 +296,11 @@ export default function SchedulePage() {
     setIsEditDialogOpen(true)
   }
 
-  // Click an empty grid slot → open Add dialog prefilled with that day + time.
   const handleCreateAt = useCallback((day: string, startCT: string, endCT: string) => {
     setAddPrefill({ day: day as DayOfWeek, startCT, endCT })
     openAddDialog()
   }, [openAddDialog])
 
-  // Drag an event to a new time (or resize it) on the grid.
   const handleUpdateEventTime = useCallback(
     (eventId: string, startCT: string, endCT: string) => {
       captureUndo()
@@ -334,10 +330,8 @@ export default function SchedulePage() {
     toast("Event deleted", { action: { label: "Undo", onClick: handleUndo } })
   }
 
-  // Handler for saving all events in a recurrence group
   const handleSaveAllEvents = useCallback((updatedEvents: ScheduleEvent[], recurrenceGroupId: string) => {
     captureUndo()
-    // Create maps for quick lookup
     const updatedMap = new Map(updatedEvents.map(e => [e.id, e]))
 
     setCourses((prev) =>
@@ -361,7 +355,6 @@ export default function SchedulePage() {
     )
   }, [captureUndo])
 
-  // Handler for deleting all events in a recurrence group
   const handleDeleteAllEvents = useCallback((recurrenceGroupId: string) => {
     captureUndo()
     setCourses((prev) => prev.filter((course) => course.recurrenceGroupId !== recurrenceGroupId))
@@ -381,7 +374,6 @@ export default function SchedulePage() {
     }
   }
 
-  // Handler for adding multiple recurring events at once
   const handleAddMultipleEvents = useCallback((newEvents: Omit<ScheduleEvent, "id">[]) => {
     captureUndo()
     const coursesToAdd: CourseEvent[] = []
@@ -406,13 +398,11 @@ export default function SchedulePage() {
     }
   }, [captureUndo])
 
-  // Handler for export with timestamp tracking
   const handleExport = useCallback(() => {
     saveLastExportTimestamp()
     exportMenuRef.current?.click()
   }, [])
 
-  // Keyboard shortcuts
   useKeyboardShortcuts({
     onAddEvent: () => openAddDialog(),
     onExport: handleExport,
@@ -774,7 +764,6 @@ export default function SchedulePage() {
             </div>
 
             <div id="schedule-grid" ref={scheduleGridRef} tabIndex={-1} role="region" aria-label="Schedule view" className="relative scale-in bg-background">
-              {/* View toggle and section header */}
               {hasEvents && (
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -797,7 +786,6 @@ export default function SchedulePage() {
                 </div>
               )}
 
-              {/* View content */}
               {!hasEvents ? (
                 <EmptyState
                   onAddEvent={() => openAddDialog()}
@@ -894,7 +882,6 @@ export default function SchedulePage() {
               />
             </div>
 
-            {/* Stats Dashboard */}
             {hasEvents && (
               <div className="hidden lg:block scale-in">
                 <StatsDashboard
@@ -989,7 +976,6 @@ export default function SchedulePage() {
 
       <HowItWorks />
 
-      {/* SEO: FAQ Schema (visually hidden) */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema).replace(/</g, '\\u003c') }}

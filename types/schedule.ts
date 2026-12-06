@@ -1,9 +1,7 @@
-// Day of the week type
 export type DayOfWeek = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun"
 
-// Recurrence pattern for scheduling events across multiple days/weeks
 export interface RecurrencePattern {
-  days: DayOfWeek[]           // Which days the event repeats on
+  days: DayOfWeek[]
   startDate?: string          // Semester start date (YYYY-MM-DD)
   endDate?: string            // Semester end date (YYYY-MM-DD)
 }
@@ -22,7 +20,7 @@ export interface CourseEvent {
   difficulty?: number
   sentiment?: string
   credits?: number            // Credit hours for the course
-  recurrenceGroupId?: string  // Links recurring events together
+  recurrenceGroupId?: string
 }
 
 export interface StudyBlock {
@@ -33,12 +31,11 @@ export interface StudyBlock {
   startCT: string
   endCT: string
   notes?: string
-  recurrenceGroupId?: string  // Links recurring events together
+  recurrenceGroupId?: string
 }
 
 export type ScheduleEvent = CourseEvent | StudyBlock
 
-// For detecting schedule conflicts
 export interface EventConflict {
   event1Id: string
   event2Id: string
@@ -71,10 +68,9 @@ export interface SemesterDates {
   endDate: string
 }
 
-// Backup tracking
 export interface ScheduleMetadata {
   lastExportedAt?: string     // ISO timestamp of last export
-  createdAt: string           // When the schedule was first created
+  createdAt: string
 }
 
 // A complete, portable snapshot of everything the planner stores.

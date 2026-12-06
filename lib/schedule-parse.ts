@@ -8,7 +8,6 @@ import type { DayOfWeek } from "@/types/schedule"
 
 export const DAY_ORDER: DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-// Single-token day aliases (full names, abbreviations, single letters, registrar shorthand).
 const DAY_ALIASES: Record<string, DayOfWeek> = {
   m: "Mon", mo: "Mon", mon: "Mon", monday: "Mon",
   t: "Tue", tu: "Tue", tue: "Tue", tues: "Tue", tuesday: "Tue",
@@ -232,7 +231,6 @@ export type CourseLineResult =
   | { ok: true; template: CourseTemplate; days: DayOfWeek[] }
   | { ok: false; error: string }
 
-/** Parse a single pipe-delimited course line into a reusable template + day list. */
 export function parsePipeCourseLine(line: string): CourseLineResult {
   const parts = line.split("|").map((p) => p.trim())
   if (parts.length < 4) {
@@ -261,7 +259,6 @@ export function parsePipeCourseLine(line: string): CourseLineResult {
     ok: true,
     days,
     template: {
-      // A line with a code and no title uses the code once.
       title: courseCode && title ? `${courseCode} ${title}` : courseCode || title,
       courseCode,
       section: "",
@@ -524,7 +521,6 @@ export function parseSmartText(text: string): SmartParseResult {
     const hasTime = "start" in time
     const instructor = read.instructor || inherited?.instructor || ""
 
-    // A row needs a code with days or a time, or days with a time.
     const timeFound = hasTime || time.span !== null
     if (!((courseCode && (days.length > 0 || timeFound)) || (days.length > 0 && timeFound))) {
       for (const source of entry.lines) {

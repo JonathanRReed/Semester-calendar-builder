@@ -44,7 +44,6 @@ export function QuickHelp({ className }: QuickHelpProps) {
                     </DialogHeader>
 
                     <div className="space-y-5 py-2">
-                        {/* Weekly Schedule Section */}
                         <div className="space-y-2">
                             <h3 className="font-semibold text-sm flex items-center gap-2">
                                 <Calendar className="w-4 h-4 text-primary" />
@@ -56,7 +55,6 @@ export function QuickHelp({ className }: QuickHelpProps) {
                             </p>
                         </div>
 
-                        {/* Important Dates Section */}
                         <div className="space-y-2">
                             <h3 className="font-semibold text-sm flex items-center gap-2">
                                 <AlertCircle className="w-4 h-4 text-primary" />
@@ -73,7 +71,6 @@ export function QuickHelp({ className }: QuickHelpProps) {
                             </ul>
                         </div>
 
-                        {/* Holiday/Break Section */}
                         <div className="space-y-2">
                             <h3 className="font-semibold text-sm flex items-center gap-2">
                                 <Clock className="w-4 h-4 text-primary" />
@@ -92,7 +89,6 @@ export function QuickHelp({ className }: QuickHelpProps) {
                             </p>
                         </div>
 
-                        {/* Keyboard Shortcuts */}
                         <div className="space-y-2">
                             <h3 className="font-semibold text-sm flex items-center gap-2">
                                 <Keyboard className="w-4 h-4 text-primary" />
@@ -114,7 +110,6 @@ export function QuickHelp({ className }: QuickHelpProps) {
                             </div>
                         </div>
 
-                        {/* Multi-Day Events */}
                         <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
                             <h3 className="font-semibold text-sm flex items-center gap-2 mb-1">
                                 <BookOpen className="w-4 h-4 text-primary" />

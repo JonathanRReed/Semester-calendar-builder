@@ -164,7 +164,6 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
     })
     reader.readAsText(file)
 
-    // Reset input
     input.value = ""
   }
 

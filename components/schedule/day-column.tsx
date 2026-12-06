@@ -136,7 +136,6 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
 
   return (
     <div className="flex flex-col min-w-0">
-      {/* Day header */}
       <div className="h-16 border-b border-border/50 p-1 flex flex-col items-center justify-center bg-card/30">
         <div className="font-semibold text-xs sm:text-sm text-foreground">
           {day}
@@ -149,9 +148,7 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
         </div>
       </div>
 
-      {/* Events container */}
       <div className="relative flex-1 min-h-0 bg-secondary/20 overflow-x-clip">
-        {/* Time grid background — click an empty slot to add an event there */}
         {Array.from({ length: GRID_SLOTS }, (_, i) => {
           const startMin = GRID_START_MIN + i * SLOT_MIN
           return (
@@ -166,7 +163,6 @@ export const DayColumn = React.memo(function DayColumn({ day, date, events, allE
           )
         })}
 
-        {/* Positioned events (draggable to move; bottom edge to resize) */}
         {layout.cards.map(({ event, top, height, lane, lanes, besideChip }) => {
           const isDragging = drag?.id === event.id
           // 1px gap so back-to-back cards read as two events.

@@ -135,10 +135,8 @@ test("unlinked meetings that differ in an exported detail export as separate ser
   const teachers = [course({ id: "mon", instructor: "Dr. Lee" }), course({ id: "wed", day: "Wed", instructor: "Dr. Park" })]
   assert.deepEqual(byDay(generateICSFile(teachers, [], semester)), [["MO", "Instructor: Dr. Lee", ""], ["WE", "Instructor: Dr. Park", ""]])
   assert.equal(summarizeIcsExport(teachers, [], semester).classGroups, 2)
-  // And its own credits.
   const credits = [course({ id: "mon", credits: 3 }), course({ id: "wed", day: "Wed", credits: 1 })]
   assert.deepEqual(byDay(generateICSFile(credits, [], semester)), [["MO", "", "3"], ["WE", "", "1"]])
-  // Study blocks keep their own notes.
   const study = (id: string, day: StudyBlock["day"], notes: string): StudyBlock => ({ id, day, title: "Study", type: "study", startCT: "13:00", endCT: "14:00", notes })
   const blocks = [study("s-mon", "Mon", "Read chapter 1"), study("s-wed", "Wed", "Problem set")]
   assert.deepEqual(byDay(generateICSFile(blocks, [], semester)), [["MO", "Read chapter 1", ""], ["WE", "Problem set", ""]])

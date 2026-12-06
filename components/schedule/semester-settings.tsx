@@ -28,7 +28,6 @@ import { useCurrentTime } from "@/hooks/use-current-time"
 import { FieldError } from "./field-error"
 export { loadSemesterDates, saveSemesterDates }
 
-// Format date for display
 function formatDate(dateStr: string): string {
     if (!dateStr) return ""
     const date = new Date(dateStr + "T00:00:00")
@@ -153,7 +152,6 @@ export function SemesterWeekIndicator({ dates, onOpenSettings }: SemesterWeekInd
     const currentWeek = info?.week ?? null
     const totalWeeks = info?.totalWeeks || null
 
-    // If no dates set, show setup button
     if (!dates?.startDate) {
         return (
             <Button
@@ -168,7 +166,6 @@ export function SemesterWeekIndicator({ dates, onOpenSettings }: SemesterWeekInd
         )
     }
 
-    // Show current week indicator
     return (
         <Popover>
             <PopoverTrigger asChild>

@@ -143,7 +143,6 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
           aria-hidden
         />
 
-        {/* Header with title and indicators */}
         <div className={`flex items-start gap-1.5 ${inset} ${density === "full" ? "mb-1.5" : density === "time" ? "mb-0.5" : "h-full items-center"}`}>
           <div className={`font-semibold ${titleWrap} w-0 flex-1 text-foreground ${density === "title" || narrow ? "leading-none text-[11px]" : "leading-tight"}`} title={event.title}>
             {event.title}
@@ -167,7 +166,6 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
           </div>
         </div>
 
-        {/* Time */}
         {showTime && (
           <div className={`flex items-center gap-1 text-[11px] font-medium text-muted-foreground ${inset}`}>
             {!narrow && <Clock className="w-3 h-3 flex-shrink-0" aria-hidden />}
@@ -176,7 +174,6 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
           </div>
         )}
 
-        {/* Location */}
         {showDetails && "location" in event && event.location && (
           <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-1 pl-2 truncate" title={event.location}>
             <MapPin className="w-3 h-3 flex-shrink-0" aria-hidden />
@@ -184,7 +181,6 @@ export const EventCard = React.memo(function EventCard({ event, onClick, hasConf
           </div>
         )}
 
-        {/* Study notes */}
         {showDetails && event.type === "study" && "notes" in event && event.notes && (
           <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-1 pl-2 truncate" title={event.notes}>
             <BookOpen className="w-3 h-3 flex-shrink-0" aria-hidden />

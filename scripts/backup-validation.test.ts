@@ -35,11 +35,9 @@ test("older backup shapes still load", () => {
   // Pre-v1 snapshot: the three arrays only, no version, no semester.
   const legacy = parseJSONBackup(JSON.stringify({ courses, studyBlocks: blocks, importantDates: dates }))
   assert.deepEqual(legacy, { ...JSON.parse(JSON.stringify({ courses, studyBlocks: blocks, importantDates: dates })), errors: [], semesterDates: null })
-  // Version 0 with defaultable fields left out.
   const v0 = parseJSONBackup(JSON.stringify({ version: 0, courses: [{ id: "v0", type: "online", day: "Mon", title: "Earlier", startCT: "00:00", endCT: "00:00" }] }))
   assert.deepEqual(v0?.courses, [{ id: "v0", type: "online", day: "Mon", title: "Earlier", startCT: "00:00", endCT: "00:00", courseCode: "", section: "", location: "" }])
   assert.deepEqual(v0?.errors, [])
-  // Unversioned, courses only.
   assert.equal(parseJSONBackup(JSON.stringify({ courses: [base] }))?.courses.length, 1)
   // An empty backup is still a backup.
   assert.deepEqual(parseJSONBackupDetailed(JSON.stringify({ version: 1, courses: [], studyBlocks: [], importantDates: [], semesterDates: null })).ok, true)

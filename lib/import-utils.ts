@@ -37,10 +37,6 @@ function normalizeCourseType(input: string): CourseEvent["type"] {
   return "inperson"
 }
 
-// ==========================================
-// CSV
-// ==========================================
-
 interface CSVCell {
   value: string
   quoted: boolean
@@ -147,7 +143,6 @@ function unprotectCSVCell(value: string): string {
 // Free-text columns keep their spaces when the cell is quoted. Other cells are trimmed.
 const FREE_TEXT_FIELDS = new Set(["title", "courseCode", "section", "location", "instructor", "notes", "sentiment", "recurrenceGroupId"])
 
-// Map a raw header cell to a canonical field name.
 const HEADER_ALIASES: Record<string, string> = {
   type: "type",
   title: "title", name: "title",
@@ -217,7 +212,6 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
     const hasDate = !!row.date
     const typeRaw = (row.type ?? "").toLowerCase()
 
-    // Important date: anything with a concrete calendar date.
     if (hasDate) {
       if (!isCalendarDate(row.date)) {
         result.errors.push(`Row ${rowNum}: the date "${row.date}" is not a real calendar date. Use YYYY-MM-DD.`)
@@ -258,7 +252,6 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
       return
     }
 
-    // Study block / course: needs a day + valid times.
     const day = normalizeDay(row.day ?? "")
     if (!day) {
       result.errors.push(`Row ${rowNum}: unrecognized day "${row.day ?? ""}"`)
@@ -343,10 +336,6 @@ export function parseCSVToSchedule(csvContent: string): ImportResult {
   if (error) result.errors.push(error)
   return result
 }
-
-// ==========================================
-// ICS (iCalendar)
-// ==========================================
 
 function unfoldICS(content: string): string {
   return content.replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "")
@@ -467,7 +456,6 @@ function durationMinutes(value: string): number | null {
   return (weeks ?? 0) * 7 * 1440 + (days ?? 0) * 1440 + (hours ?? 0) * 60 + (minutes ?? 0)
 }
 
-/** A YYYY-MM-DD date moved by a number of days. */
 function addDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number)
   const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + days))
@@ -582,7 +570,6 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
       return
     }
 
-    // RRULE present → recurring class/study block.
     if (unsupportedRecurrence(rrule)) {
       result.errors.push(`${name}: it repeats as "${rrule}", which is not a weekly class on fixed days, so it was not imported. Add it by hand or as important dates.`)
       return
@@ -596,7 +583,6 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
       }
     }
     if (days.length === 0) {
-      // Fall back to the weekday of DTSTART.
       const [y, m, d] = start.date.split("-").map(Number)
       const wd = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1).getDay()
       const day = JS_DAY[wd]
@@ -691,10 +677,6 @@ export function parseICSToSchedule(icsContent: string, semester: SemesterDates |
 
   return result
 }
-
-// ==========================================
-// JSON backup
-// ==========================================
 
 /**
  * Parse and check a JSON backup as a whole before anything is replaced.

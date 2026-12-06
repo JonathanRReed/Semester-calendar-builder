@@ -23,7 +23,6 @@ interface StatsDashboardProps {
     className?: string
 }
 
-// Calculate total hours from events
 function calculateTotalHours(events: ScheduleEvent[]): number {
     return events.reduce((total, event) => {
         const parts = event.startCT.split(":")
@@ -38,7 +37,6 @@ function calculateTotalHours(events: ScheduleEvent[]): number {
     }, 0)
 }
 
-// Get busiest day
 function getBusiestDay(events: ScheduleEvent[]): { day: string; count: number } | null {
     const dayCount = new Map<string, number>()
 
@@ -56,7 +54,6 @@ function getBusiestDay(events: ScheduleEvent[]): { day: string; count: number } 
     return busiest
 }
 
-// Format time for display
 function formatTime(time: string): string {
     const parts = time.split(":")
     const h = parseInt(parts[0] || "0", 10)
@@ -82,10 +79,8 @@ export function computeStats(events: ScheduleEvent[], importantDates: ImportantD
     const totalStudyHours = calculateTotalHours(studyBlocks)
     const totalHours = totalClassHours + totalStudyHours
 
-    // Busiest day
     const busiest = getBusiestDay(events)
 
-    // Earliest class: a weekly meeting with a set time
     const earliest = getEarliestFixedStart(weeklyCourses)
 
     // Upcoming deadlines and exams, in time order within a day
@@ -111,7 +106,6 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
     const now = useCurrentTime()
     const stats = useMemo(() => computeStats(events, importantDates, now), [events, importantDates, now])
 
-    // Calculate class ratio for progress bar
     const classRatio = stats.totalHours > 0
         ? (stats.totalClassHours / stats.totalHours) * 100
         : 0
@@ -125,9 +119,7 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                 </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-                {/* Main stats grid */}
                 <div className="grid grid-cols-2 gap-3">
-                    {/* Weekly Hours */}
                     <div className="p-3 rounded-lg bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20">
                         <div className="flex items-center gap-2 text-primary mb-1">
                             <Clock className="w-4 h-4" />
@@ -146,7 +138,6 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                         </div>
                     </div>
 
-                    {/* Credits */}
                     <div
                         className="p-3 rounded-lg border"
                         style={{
@@ -168,7 +159,6 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                     </div>
                 </div>
 
-                {/* Event type breakdown */}
                 <div className="flex gap-2">
                     <div className="flex-1 p-2 rounded-lg bg-secondary/30 text-center">
                         <MapPin className="w-4 h-4 mx-auto mb-1" style={{ color: "var(--event-inperson)" }} />
@@ -187,7 +177,6 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                     </div>
                 </div>
 
-                {/* Quick facts */}
                 <div className="space-y-2 pt-2 border-t border-border/30">
                     {stats.busiest && (
                         <div className="flex items-center justify-between text-xs">
@@ -203,7 +192,6 @@ export function StatsDashboard({ events, importantDates, className }: StatsDashb
                     )}
                 </div>
 
-                {/* Upcoming deadlines */}
                 {stats.upcomingDates.length > 0 && (
                     <div className="pt-2 border-t border-border/30">
                         <div className="text-xs font-medium text-muted-foreground mb-2">Coming Up</div>

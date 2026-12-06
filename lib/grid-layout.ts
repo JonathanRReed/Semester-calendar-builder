@@ -74,7 +74,6 @@ export function layoutDayEvents<T extends Timed>(events: readonly T[]): DayLayou
 
   items.sort((a, b) => a.start - b.start || b.end - a.end)
 
-  // Clusters of events that overlap as drawn.
   const clusters: (typeof items)[] = []
   let clusterEnd = -Infinity
   for (const item of items) {
@@ -141,7 +140,6 @@ export function layoutDayEvents<T extends Timed>(events: readonly T[]): DayLayou
 /** Width of the "+N" strip beside a folded slot's card. */
 const CHIP_PX = 34
 
-/** CSS box for a card that shares its slot with a "+N" chip, and for the chip. */
 export const besideChipBox = { left: "4px", width: `calc(100% - 8px - ${CHIP_PX + 3}px)` }
 export const chipBox = { left: `calc(100% - 4px - ${CHIP_PX}px)`, width: `${CHIP_PX}px` }
 

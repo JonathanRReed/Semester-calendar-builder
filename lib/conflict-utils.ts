@@ -1,9 +1,6 @@
 import type { ScheduleEvent, EventConflict } from "@/types/schedule"
 import { convertTimeToMinutes } from "./schedule-utils"
 
-/**
- * Check if two time ranges overlap
- */
 function timeRangesOverlap(
     start1: number,
     end1: number,
@@ -41,12 +38,10 @@ export function checkEventConflict(
     const newEnd = convertTimeToMinutes(newEvent.endCT)
 
     for (const existing of existingEvents) {
-        // Skip the same event when editing
         if (excludeEventId && existing.id === excludeEventId) {
             continue
         }
 
-        // Skip if different days
         if (existing.day !== newEvent.day) {
             continue
         }
@@ -171,9 +166,6 @@ export function countAddedConflicts(existing: ScheduleEvent[], added: ScheduleEv
     return count
 }
 
-/**
- * Get set of event IDs that have conflicts
- */
 export function getConflictingEventIds(events: ScheduleEvent[]): Set<string> {
     const conflictingIds = new Set<string>()
     // Walk the overlaps directly; the grid only needs ids, not the pair list.

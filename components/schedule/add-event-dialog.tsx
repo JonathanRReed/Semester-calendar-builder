@@ -56,7 +56,6 @@ const INITIAL_FORM: FormData = {
   credits: "",
 }
 
-// Day button component for multi-select
 function DayButton({
   day,
   isSelected,
@@ -95,7 +94,6 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
   const [eventType, setEventType] = useState<EventTypeOption>("study")
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM)
 
-  // When opened from a grid slot click, pre-fill the day + time.
   useEffect(() => {
     if (isOpen && prefill) {
       setFormData({ ...INITIAL_FORM, selectedDays: [prefill.day], startCT: prefill.startCT, endCT: prefill.endCT })
@@ -113,7 +111,6 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
 
   const canAttemptSubmit = trimmedTitle.length > 0 && formData.selectedDays.length > 0
 
-  // Check for conflicts with existing events
   const conflicts = useMemo(() => {
     if (!formData.startCT || !formData.endCT || formData.selectedDays.length === 0) {
       return []
@@ -162,13 +159,11 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
       return
     }
 
-    // Warn about conflicts but allow the user to proceed
     if (conflicts.length > 0) {
       const conflictDaysList = conflicts.map(c => c.day).join(", ")
       toast.warning(`Note: This event overlaps with existing events on ${conflictDaysList}`)
     }
 
-    // Single day - use the original onAdd
     if (formData.selectedDays.length === 1) {
       const day = formData.selectedDays[0]!
 
@@ -200,7 +195,6 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
 
       toast.success("Event added to your schedule.")
     } else {
-      // Multiple days - generate recurring events
       if (eventType === "study") {
         const baseEvent = {
           title: trimmedTitle,
@@ -301,7 +295,6 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
             />
           </div>
 
-          {/* Multi-day selection */}
           <div>
             <Label className="mb-2 block">
               Days
@@ -324,7 +317,6 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
             </div>
           </div>
 
-          {/* Conflict warning */}
           {conflicts.length > 0 && (
             <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-sm">
               <AlertTriangle className="w-4 h-4 text-destructive mt-0.5 flex-shrink-0" />

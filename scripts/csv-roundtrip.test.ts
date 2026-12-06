@@ -65,7 +65,6 @@ test("cells that a spreadsheet would run as a formula are written as text and re
   assert.ok(titleCells[7]!.startsWith("'quoted on purpose,"))
   assert.ok(titleCells[8]!.startsWith("plain,"))
   assert.deepEqual(parseCSVToSchedule(csv).courses.map(c => c.title), values)
-  // Other fields too.
   const fields = generateCSV([{ ...base, courseCode: "+SUM(1)", section: "-1", location: "@cmd", instructor: "=1+1" }])
   const back = parseCSVToSchedule(fields).courses[0]!
   assert.deepEqual([back.courseCode, back.section, back.location, back.instructor], ["+SUM(1)", "-1", "@cmd", "=1+1"])
@@ -164,7 +163,6 @@ test("every exported field that looks like a formula is written as text", () => 
   const cells = csv.split("\r\n").slice(1).flatMap(line => line.split(","))
   assert.ok(cells.filter(cell => cell.includes("1+1")).length >= 13)
   for (const cell of cells) assert.ok(!/^"?[=+\-@\t\r]/.test(cell), cell)
-  // And each comes back as written.
   const back = parseCSVToSchedule(csv)
   const c = back.courses[0]!
   assert.deepEqual([c.title, c.courseCode, c.section, c.location, c.instructor, c.sentiment, c.recurrenceGroupId], Array(7).fill(bad))

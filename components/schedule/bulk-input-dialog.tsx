@@ -131,7 +131,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
   const [smartUnread, setSmartUnread] = useState<UnmatchedLine[]>([])
   const [smartLeftOver, setSmartLeftOver] = useState<{ count: number; text: string }>({ count: 0, text: "" })
 
-  // ---- Bulk text ----
   const handleTextImport = () => {
     const courses: CourseEvent[] = []
     const studyBlocks: StudyBlock[] = []
@@ -203,7 +202,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     }
   }
 
-  // ---- Quick add ----
   const quickTimeProblem =
     quickCourse.startTime && quickCourse.endTime ? timeRangeProblem(quickCourse.startTime, quickCourse.endTime) : null
 
@@ -236,7 +234,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     onOpenChange(false)
   }
 
-  // ---- Smart paste ----
   const handleSmartDetect = () => {
     const parsed = parseSmartText(smartInput)
     const detected: DetectedCourse[] = [...parsed]
@@ -355,7 +352,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
             <TabsTrigger value="quick">Quick Add</TabsTrigger>
           </TabsList>
 
-          {/* ---- Smart paste ---- */}
           <TabsContent value="smart" className="space-y-4">
             <div>
               <Label htmlFor="smart-text">Paste your schedule from anywhere</Label>
@@ -529,7 +525,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
             )}
           </TabsContent>
 
-          {/* ---- Bulk format ---- */}
           <TabsContent value="text" className="space-y-4">
             <div>
               <Label htmlFor="bulk-text">One course per line</Label>
@@ -591,7 +586,6 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
             )}
           </TabsContent>
 
-          {/* ---- Quick add ---- */}
           <TabsContent value="quick" className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
