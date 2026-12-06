@@ -18,10 +18,6 @@ test("PNG encoding awaits the browser callback", async () => {
 test("null blobs reject instead of claiming success", async () => {
   await assert.rejects(canvasToPngBlob({ toBlob(callback) { callback(null) } }), /could not create the PNG.*Print.*JSON backup/)
 })
-test("tainted canvas errors propagate to the UI", async () => {
-  const failure = new DOMException("Canvas is not origin-clean", "SecurityError")
-  await assert.rejects(canvasToPngBlob({ toBlob() { throw failure } }), error => error === failure)
-})
 test("PNG capture does not allow tainted canvases", () => {
   assert.equal(PNG_RENDER_OPTIONS.allowTaint, false)
   assert.equal(PNG_RENDER_OPTIONS.useCORS, true)

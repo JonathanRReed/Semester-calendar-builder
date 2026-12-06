@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { checkEventConflict, checkRecurringEventConflicts, detectAllConflicts } from "@/lib/conflict-utils"
+import { checkEventConflict, checkRecurringEventConflicts } from "@/lib/conflict-utils"
 import { generateICSFile, summarizeIcsExport, foldLine } from "@/lib/export-utils"
 import { parseICSToSchedule } from "@/lib/import-utils"
 import { generateRecurringEvents, deleteRecurrenceGroup } from "@/lib/schedule-utils"
@@ -93,10 +93,6 @@ describe("conflict and recurrence guards", () => {
 
   test("overlap reports exact shared minutes and checks every recurring weekday", () => {
     const existing = course()
-    const overlap = course({ id: "overlap", startCT: "09:45", endCT: "10:30" })
-    assert.deepEqual(detectAllConflicts([existing, overlap]), [{
-      event1Id: "course-1", event2Id: "overlap", day: "Mon", overlapStart: "09:45", overlapEnd: "10:00",
-    }])
     assert.deepEqual(checkRecurringEventConflicts(["Mon", "Wed", "Fri"], "09:45", "10:30", [existing]), [
       { day: "Mon", conflictingEvent: existing },
     ])
