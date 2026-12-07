@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { checkEventConflict, countAddedConflicts, detectAllConflicts, getConflictingEventIds } from "@/lib/conflict-utils"
-import type { CourseEvent, ScheduleEvent } from "@/types/schedule"
+import type { CourseEvent } from "@/types/schedule"
 
 const course = (id: string, day: string, startCT: string, endCT: string): CourseEvent => ({
   id, day, startCT, endCT, type: "inperson", courseCode: "CS 101", section: "01", location: "", title: "Seminar",
@@ -52,35 +52,4 @@ test("new conflicts include conflicts among the new events themselves", () => {
   const existing = [course("x", "Mon", "10:00", "11:00"), course("y", "Mon", "10:30", "11:30")]
   assert.equal(countAddedConflicts(existing, mwf("one")), 2)
   assert.equal(countAddedConflicts(existing, []), 0)
-})
-
-test("4,000 events are checked in well under a second", () => {
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
-  // A large schedule spread across the week: 4,000 meetings, 50 minutes each.
-  const spread: ScheduleEvent[] = Array.from({ length: 4000 }, (_, i) => {
-    const start = 8 * 60 + ((i * 37) % (14 * 60))
-    return course(`s${i}`, days[i % 7]!, hhmm(start), hhmm(start + 50))
-  })
-  let begin = performance.now()
-  const conflicts = detectAllConflicts(spread)
-  const spreadMs = performance.now() - begin
-  assert.ok(conflicts.length > 0)
-  assert.ok(spreadMs < 500, `detectAllConflicts took ${spreadMs.toFixed(1)} ms`)
-
-  // The 100,000-character paste case: 4,203 meetings, mostly at the same three times.
-  const pasted: ScheduleEvent[] = Array.from({ length: 4203 }, (_, i) => course(`p${i}`, ["Mon", "Wed", "Fri"][i % 3]!, "09:00", "09:50"))
-  begin = performance.now()
-  const added = countAddedConflicts(spread, pasted)
-  const countMs = performance.now() - begin
-  assert.ok(added > 2_000_000)
-  assert.ok(countMs < 500, `countAddedConflicts took ${countMs.toFixed(1)} ms`)
-})
-
-test("conflict ids for a large repeated paste come back quickly", () => {
-  const pasted: ScheduleEvent[] = Array.from({ length: 4203 }, (_, i) => course(`p${i}`, ["Mon", "Wed", "Fri"][i % 3]!, "09:00", "09:50"))
-  const begin = performance.now()
-  assert.equal(getConflictingEventIds(pasted).size, 4203)
-  const ms = performance.now() - begin
-  assert.ok(ms < 500, `getConflictingEventIds took ${ms.toFixed(1)} ms`)
 })

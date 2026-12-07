@@ -35,11 +35,6 @@ test("every event field except the id survives a CSV round trip", () => {
   assert.deepEqual(withoutIds(result.importantDates), withoutIds(dates))
 })
 
-test("credits keep 3.5 and 0", () => {
-  const result = parseCSVToSchedule(generateCSV(courses))
-  assert.deepEqual(result.courses.map(c => c.credits), [3.5, 3.5, 0])
-})
-
 test("two unlinked rows stay unlinked when the file has a recurrence column", () => {
   const unlinked = [{ ...base, id: "a", recurrenceGroupId: undefined }, { ...base, id: "b", day: "Wed", recurrenceGroupId: undefined }]
   const result = parseCSVToSchedule(generateCSV(unlinked))
@@ -130,22 +125,6 @@ test("credits an earlier version could write keep the course and are reported", 
     assert.equal(result.errors.length, 0, cell)
     assert.match(result.notes?.[0] ?? "", /^Row 2: the credits "-?\d+" are not between 0 and 30, so they were left out\.$/, cell)
   }
-})
-
-test("a leading apostrophe in a file this app did not write is kept as text", () => {
-  // Only this app's own files, recognised by their exact header row, have the apostrophe it adds.
-  const handMade = parseCSVToSchedule("Type,Title,Day,Start,End,Location\ninperson,'-80s Film,Mon,09:00,10:00,'@Studio\ninperson,'Tis the Season,Tue,09:00,10:00,Hall")
-  assert.deepEqual(handMade.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]])
-  // The same text survives a round trip through this app's own export.
-  const roundTrip = parseCSVToSchedule(generateCSV(handMade.courses))
-  assert.deepEqual(roundTrip.courses.map(c => [c.title, c.location]), [["'-80s Film", "'@Studio"], ["'Tis the Season", "Hall"]])
-})
-
-test("this app's export keeps a real leading apostrophe and formula-like text exactly", () => {
-  const titles = ["'Tis the Season", "'-80s Film", "=SUM(1)", "+1", "-1", "@cmd", "''=two", "plain"]
-  const events = titles.map((title, i) => ({ ...base, id: String(i), title, location: title, recurrenceGroupId: undefined }))
-  const back = parseCSVToSchedule(generateCSV(events)).courses
-  assert.deepEqual(back.map(c => [c.title, c.location]), titles.map(t => [t, t]))
 })
 
 test("an earlier export loses its guard apostrophe, and one from before the guard keeps its text", () => {

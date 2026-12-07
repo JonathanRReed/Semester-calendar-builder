@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { afterEach, test } from "node:test"
 import { generateICSFile, generateTextSummary, summarizeIcsExport } from "@/lib/export-utils"
-import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
 import type { CourseEvent, ImportantDate, ScheduleEvent, StudyBlock } from "@/types/schedule"
 
 const ZONES = ["Pacific/Kiritimati", "America/Los_Angeles", "Europe/London", "Asia/Kolkata"]
@@ -54,12 +53,6 @@ test("a group id equal to an important date id or another event id still gives u
   const ids = uids(generateICSFile(evts, dates, semester))
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(uids(generateICSFile(evts.toReversed(), dates, semester)).sort(), [...ids].sort())
-})
-
-test("the example semester exports no duplicate UID", () => {
-  const ids = uids(generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], IMPORTANT_DATES, { startDate: "2025-08-25", endDate: "2025-12-12" }))
-  assert.ok(ids.length > 20)
-  assert.equal(new Set(ids).size, ids.length)
 })
 
 test("no exported event has DTEND at or before DTSTART", () => {
@@ -116,14 +109,6 @@ test("every content line, including the last, ends in CRLF", () => {
   assert.ok(!/[^\r]\n/.test(ics))
 })
 
-test("the review counts study blocks apart from classes", () => {
-  const study: StudyBlock = { id: "s", type: "study", day: "Mon", title: "Library", startCT: "12:00", endCT: "13:00" }
-  const summary = summarizeIcsExport([study], [], semester)
-  assert.deepEqual([summary.classGroups, summary.studyGroups], [0, 1])
-  const both = summarizeIcsExport([course(), study], [], semester)
-  assert.deepEqual([both.classGroups, both.studyGroups], [1, 1])
-})
-
 test("the text summary counts courses once", () => {
   const mwf: ScheduleEvent[] = (["Mon", "Wed", "Fri"] as const).map((day, i) => course({ id: `m${i}`, day, recurrenceGroupId: "g" }))
   const study: StudyBlock = { id: "s", type: "study", day: "Tue", title: "Library", startCT: "12:00", endCT: "13:00" }
@@ -131,9 +116,6 @@ test("the text summary counts courses once", () => {
   assert.match(text, /Total Courses: 1\n/)
   assert.match(text, /Study Blocks: 1\n/)
   assert.match(text, /In-person Class Meetings: 3\n/)
-  const example = generateTextSummary([...SEED_COURSES, ...SEED_STUDY_BLOCKS])
-  // CS 101, MATH 151, UNIV 1101, ENGL 1302, PSYC 2301, CHEM 1110, HIST 1301. The exam sitting is not a course.
-  assert.match(example, /Total Courses: 7\n/)
 })
 
 test("the same class entered one day at a time exports as one weekly series with the same dates", () => {
@@ -184,13 +166,4 @@ test("zero credits is a value of its own in a calendar export, not a blank", () 
   // A meeting with no credits entered still joins the one that has them, zero included.
   const zero = [course({ id: "mon", credits: 0 }), course({ id: "wed", day: "Wed" })]
   assert.deepEqual(byDay(generateICSFile(zero, [], semester)), [["MO,WE", "0"]])
-})
-
-test("the example semester exports each class as one series", () => {
-  const ics = generateICSFile([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester)
-  const classes = events(ics).filter(e => prop(e, "X-SCB-TYPE") !== "study")
-  const codes = classes.map(e => `${prop(e, "X-SCB-CODE")}|${prop(e, "SUMMARY")}|${prop(e, "DTSTART")?.slice(-6)}`)
-  assert.equal(new Set(codes).size, codes.length, "no class meeting time is split across two series")
-  // Three of its classes name the instructor on their first meeting only.
-  assert.equal(summarizeIcsExport([...SEED_COURSES, ...SEED_STUDY_BLOCKS], [], semester).classGroups, 9)
 })

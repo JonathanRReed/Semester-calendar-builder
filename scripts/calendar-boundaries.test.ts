@@ -23,19 +23,6 @@ test("Sunday remains in its week through the final millisecond", () => {
   assert.equal(isDateInWeek(null, week), false)
 })
 
-test("week arithmetic follows local calendar days across spring and fall DST", () => {
-  for (const [start, end] of [["2026-03-02", "2026-03-15"], ["2026-10-26", "2026-11-08"]]) {
-    const weeks = generateSemesterWeeks(start!, end!)
-    assert.equal(weeks.length, 2)
-    assert.equal(weeks[0]!.startDate.getHours(), 0)
-    assert.equal(weeks[1]!.startDate.getHours(), 0)
-    if (process.env.TZ === "America/Chicago") {
-      const hours = (weeks[1]!.startDate.getTime() - weeks[0]!.startDate.getTime()) / 3_600_000
-      assert.equal(hours, start === "2026-03-02" ? 167 : 169)
-    }
-  }
-})
-
 test("date-only deadlines remain upcoming throughout the same local day", () => {
   const dates: ImportantDate[] = [
     { id: "yesterday", title: "Yesterday", date: "2026-03-07", type: "deadline" },

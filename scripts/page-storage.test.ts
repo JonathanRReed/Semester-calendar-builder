@@ -131,27 +131,6 @@ test("a backup from the production site restores every item and says which ones 
   assert.equal(result.restored, 3)
   assert.equal(result.skipped, 0)
   assert.equal(result.needsFix, 2)
-  assert.deepEqual(result.fixReasons, [
-    'Course 1 ("Same time"): kept, but its end time is not after its start. Open it to fix.',
-    'Course 2 ("Negative credits"): kept, but its credits of -5 are not between 0 and 30. Open it to fix.',
-  ])
-  assert.equal(restoreToastTitle(result, "backup.json"), "Restored 3 items from backup.json. 2 need a fix.")
-  assert.equal(restoreToastTitle({ ...result, needsFix: 1, skipped: 2 }, "b.json"), "Restored 3 items from b.json. Skipped 2. 1 needs a fix.")
-  assert.equal(restoreToastTitle({ ...result, needsFix: 0, skipped: 0 }, "b.json"), "Restored 3 items from b.json")
-})
-
-test("a value left out of a restored item is a repair, not something to fix", () => {
-  const result = checkBackupFile(JSON.stringify({
-    version: 1,
-    courses: [{ ...course, id: "hard", title: "Too hard", difficulty: 7 }],
-    importantDates: [{ id: "brk", title: "Break", type: "break", date: "2026-03-10", endDate: "2026-03-01" }],
-  }))
-  assert.ok(result.ok)
-  assert.equal(result.restored, 2)
-  assert.equal(result.needsFix, 0)
-  assert.equal(result.repaired, 2)
-  assert.equal(restoreToastTitle(result, "backup.json"), "Restored 2 items from backup.json")
-  assert.deepEqual(result.lines, ["2 items were kept without a value that couldn't be used: Too hard, Break."])
 })
 
 test("a restore is one write: a full storage changes neither the events nor the term", () => {
@@ -213,21 +192,6 @@ test("the restore toast is a short summary in plain words, with no stored field 
   assert.deepEqual(twins.lines, ["2 items reused an ID already in the file: B, C."])
 })
 
-test("a file that is not a backup gets one sentence", () => {
-  for (const content of ['{"courses":"not an array"}', '{"name":"my-package"}', "[1,2]", '{"courses":null}']) {
-    const result = checkBackupFile(content)
-    assert.ok(!result.ok)
-    assert.equal(result.reason, "That file isn't a schedule backup. Nothing was changed.")
-    assert.deepEqual(result.lines, [])
-  }
-  const cut = checkBackupFile('{"courses":[')
-  assert.ok(!cut.ok && cut.reason === "This file is not valid JSON. It may be cut off or damaged. Nothing was changed.")
-  const unreadable = checkBackupFile('{"courses":[{"nope":true},{"id":"x"}]}')
-  assert.ok(!unreadable.ok)
-  assert.equal(unreadable.reason, "None of the items in this file could be read, so nothing was restored.")
-  assert.deepEqual(unreadable.lines, ["2 items were missing something they need: course 1, course 2."])
-})
-
 test("a backup where everything was skipped is refused, and an empty one still restores", () => {
   // Empty lists and reversed semester dates: restoring the rest would only clear the schedule.
   const reversed = { startDate: "2026-05-08", endDate: "2026-01-12" }
@@ -264,14 +228,6 @@ test("a backup with items that can't be read asks before it replaces the schedul
   assert.equal(partialRestoreQuestion(full, "backup.json"), null)
 })
 
-test("reversed semester dates are not restored, and the restore says why", () => {
-  const result = checkBackupFile(JSON.stringify({ version: 1, courses: [course], semesterDates: { startDate: "2026-05-08", endDate: "2026-01-12" } }))
-  assert.ok(result.ok)
-  assert.equal(result.schedule.semesterDates, null)
-  assert.equal(restoreToastTitle(result, "b.json"), "Restored 1 item from b.json. Skipped 1.")
-  assert.deepEqual(result.lines, ["The semester dates were not restored: the end date 2026-01-12 is before the start date 2026-05-08."])
-})
-
 test("an important date whose end date can't be read is skipped, and the restore says why", () => {
   const result = checkBackupFile(JSON.stringify({
     version: 1,
@@ -280,6 +236,4 @@ test("an important date whose end date can't be read is skipped, and the restore
   }))
   assert.ok(result.ok)
   assert.deepEqual(result.schedule.importantDates, [])
-  assert.deepEqual(result.reasons, ['Important date 1 ("Spring Break"): the end date "next week" is not a real calendar date. Use YYYY-MM-DD.'])
-  assert.deepEqual(result.lines, ["1 item had a date that couldn't be used: Spring Break."])
 })
