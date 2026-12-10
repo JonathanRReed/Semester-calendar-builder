@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
 
 const GUARD = fileURLToPath(new URL("./bun-check.mjs", import.meta.url));
-const PIN = "1.4.4";
+const PIN = "1.4.5";
 const HELP = "Bun is a fast JavaScript runtime, package manager, bundler, and test runner.";
 const tempDirs = [];
 
