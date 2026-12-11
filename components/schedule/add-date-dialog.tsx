@@ -21,6 +21,7 @@ interface AddDateDialogProps {
   onClose: () => void
   onAdd: (date: Omit<ImportantDate, "id">) => void
   presetType?: ImportantDate["type"] | null
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const getTypeInfo = (type: ImportantDate["type"]) => {
@@ -68,8 +69,8 @@ const getTypeInfo = (type: ImportantDate["type"]) => {
   }
 }
 
-export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDialogProps) {
-  const [formData, setFormData] = useState({
+export function AddDateDialog({ isOpen, onClose, onAdd, presetType, onCloseAutoFocus }: AddDateDialogProps) {
+  const [formData, setFormData] = useState(() => ({
     title: "",
     date: "",
     endDate: "",
@@ -78,8 +79,8 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
     endTime: "",
     location: "",
     type: (presetType || "event") as ImportantDate["type"],
-  })
-  const [isMultiDay, setIsMultiDay] = useState(false)
+  }))
+  const [isMultiDay, setIsMultiDay] = useState(() => presetType === "break" || presetType === "finals")
 
   useEffect(() => {
     if (isOpen && presetType) {
@@ -138,9 +139,7 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
 
   const handleTypeChange = (value: ImportantDate["type"]) => {
     setFormData(prev => ({ ...prev, type: value }))
-    if (value === "break" || value === "finals") {
-      setIsMultiDay(true)
-    }
+    setIsMultiDay(value === "break" || value === "finals")
   }
 
   const dayCount = isMultiDay && formData.date && formData.endDate
@@ -149,13 +148,13 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="bg-popover border-border text-popover-foreground">
+      <DialogContent className="bg-card" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {typeInfo.icon}
             {typeInfo.title}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="sr-only">
             {typeInfo.description}
           </DialogDescription>
         </DialogHeader>
@@ -182,7 +181,7 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
               value={formData.type}
               onValueChange={handleTypeChange}
             >
-              <SelectTrigger className="bg-background border-input text-foreground">
+              <SelectTrigger id="type" className="bg-background border-input text-foreground">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-popover border-border">
@@ -273,7 +272,7 @@ export function AddDateDialog({ isOpen, onClose, onAdd, presetType }: AddDateDia
 
           {isMultiDay && formData.date && formData.endDate && dayCount > 0 && (
             <div className="text-xs text-muted-foreground text-center py-1">
-              📅 {dayCount} day{dayCount !== 1 ? "s" : ""} total
+              {dayCount} day{dayCount !== 1 ? "s" : ""} total
             </div>
           )}
 

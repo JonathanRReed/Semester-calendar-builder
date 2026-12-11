@@ -81,3 +81,33 @@ test("any other error still reaches the page's error screen", () => {
   assert.equal(calls.loadError, 0)
   assert.throws(() => instance.render(), bug)
 })
+
+test("a closed dialog stays unmounted until first opened, then stays mounted when closed", () => {
+  let rendered = 0
+  let loaded = 0
+  const props = {
+    load: () => {
+      loaded++
+      return Promise.resolve(Editor)
+    },
+    open: false,
+    onLoadError: () => {},
+    children: () => {
+      rendered++
+      return "dialog"
+    },
+  }
+  const instance = new LazyDialog(props)
+  assert.equal(instance.render(), null)
+  assert.equal(rendered, 0)
+  assert.equal(loaded, 0)
+
+  Object.assign(instance, { props: { ...props, open: true } })
+  assert.notEqual(instance.render(), null)
+  assert.equal(rendered, 1)
+  instance.componentDidUpdate()
+
+  Object.assign(instance, { props: { ...props, open: false } })
+  assert.notEqual(instance.render(), null)
+  assert.equal(rendered, 2)
+})

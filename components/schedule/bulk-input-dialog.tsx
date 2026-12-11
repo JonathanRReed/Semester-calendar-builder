@@ -336,9 +336,9 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Add Semester Information</DialogTitle>
+          <DialogTitle>Paste classes</DialogTitle>
           <DialogDescription>
-            Add several classes at once. Multi-day classes are linked as one recurring course.
+            Review the detected classes before you import. Meetings on multiple days stay linked.
           </DialogDescription>
         </DialogHeader>
 
@@ -354,10 +354,9 @@ export function BulkInputDialog({ open, onOpenChange, onImport, existingEvents =
 
           <TabsContent value="smart" className="space-y-4">
             <div>
-              <Label htmlFor="smart-text">Paste your schedule from anywhere</Label>
+              <Label htmlFor="smart-text">Schedule text</Label>
               <p className="text-sm text-muted-foreground mb-2">
-                Copy rows from your registrar / Banner / Workday / a syllabus. We&apos;ll detect what we can, and you
-                review it before anything is added.
+                Paste rows from your registrar, Banner, Workday or a syllabus.
               </p>
               <Textarea
                 id="smart-text"

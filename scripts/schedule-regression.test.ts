@@ -3,7 +3,7 @@ import { describe, test } from "node:test"
 import { checkEventConflict, checkRecurringEventConflicts } from "@/lib/conflict-utils"
 import { generateICSFile, summarizeIcsExport, foldLine } from "@/lib/export-utils"
 import { parseICSToSchedule } from "@/lib/import-utils"
-import { generateRecurringEvents, deleteRecurrenceGroup } from "@/lib/schedule-utils"
+import { generateRecurringEvents, deleteRecurrenceGroup, campusCounts } from "@/lib/schedule-utils"
 import type { CourseEvent, ImportantDate, SemesterDates } from "@/types/schedule"
 
 const course = (overrides: Partial<CourseEvent> = {}): CourseEvent => ({
@@ -13,6 +13,16 @@ const course = (overrides: Partial<CourseEvent> = {}): CourseEvent => ({
 const semester: SemesterDates = { startDate: "2026-08-24", endDate: "2026-12-11" }
 const unfolded = (ics: string) => ics.replace(/\r\n /g, "")
 const uids = (ics: string) => [...unfolded(ics).matchAll(/^UID:(.*)$/gm)].map(match => match[1]?.trim())
+
+test("campus counts distinguish one meeting from two without declaring attendance optional", () => {
+  const counts = campusCounts([
+    course(), course({ id: "other", type: "online" }),
+    course({ day: "Tue", id: "lecture" }), course({ day: "Tue", id: "exam", type: "exam" }),
+  ])
+  assert.equal(counts.Mon, 1)
+  assert.equal(counts.Tue, 2)
+  assert.equal(counts.Wed, 0)
+})
 
 describe("calendar recurrence boundaries", () => {
   test("does not emit a recurrence when its first occurrence is beyond the term", () => {

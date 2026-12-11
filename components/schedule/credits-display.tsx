@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import React, { useMemo } from "react"
 import { GraduationCap, AlertTriangle } from "lucide-react"
 import type { CourseEvent } from "@/types/schedule"
 import { calculateTotalCredits, countCoursesMissingCredits, getCreditLoadStatus } from "@/lib/schedule-utils"
@@ -21,7 +21,7 @@ export function creditBadge(courses: CourseEvent[]) {
     }
 }
 
-export function CreditsDisplay({ courses, className }: CreditsDisplayProps) {
+export const CreditsDisplay = React.memo(function CreditsDisplay({ courses, className }: CreditsDisplayProps) {
     const { totalCredits, loadStatus, hasCredits, missingCount } = useMemo(() => creditBadge(courses), [courses])
 
     if (!hasCredits) {
@@ -73,4 +73,4 @@ export function CreditsDisplay({ courses, className }: CreditsDisplayProps) {
             </div>
         </div>
     )
-}
+})

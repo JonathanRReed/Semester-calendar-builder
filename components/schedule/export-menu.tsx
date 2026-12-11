@@ -1,25 +1,20 @@
 "use client"
 
 import * as React from "react"
-import { Download, FileText, ImageIcon, Calendar, Table, Save } from "lucide-react"
+import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuLabel,
-} from "@/components/ui/dropdown-menu"
 import type { ScheduleEvent, ImportantDate, SemesterDates } from "@/types/schedule"
 import type { IcsSummary } from "@/lib/export-utils"
 import { downloadText } from "@/lib/download-text"
 import { saveLastExportTimestamp } from "@/lib/schedule-utils"
-import { ExportReviewDialog } from "./export-review-dialog"
 import { toast } from "sonner"
 
-// Export code loads on first use; opening the menu starts the download.
+// Export code, menu, and ICS review dialog load on first use.
 const loadExports = () => import("@/lib/export-utils")
+const loadExportMenu = () => import("./export-dropdown-menu")
+type ExportMenuComponent = Awaited<ReturnType<typeof loadExportMenu>>["ExportDropdownMenu"]
+const loadReviewDialog = () => import("./export-review-dialog")
+type ReviewDialogComponent = Awaited<ReturnType<typeof loadReviewDialog>>["ExportReviewDialog"]
 
 /** The export code, or null after telling the visitor it could not be downloaded. */
 async function loadExportsOrSay(): Promise<Awaited<ReturnType<typeof loadExports>> | null> {
@@ -38,10 +33,36 @@ interface ExportMenuProps {
   onSetupSemester?: () => void
 }
 
-export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(function ExportMenu(
+export type ExportMenuHandle = { openMenu: () => void }
+
+export const ExportMenu = React.memo(React.forwardRef<ExportMenuHandle, ExportMenuProps>(function ExportMenu(
   { events, importantDates = [], semester = null, onSetupSemester }: ExportMenuProps,
   ref,
 ) {
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const [MenuComponent, setMenuComponent] = React.useState<ExportMenuComponent | null>(null)
+  const [ReviewDialog, setReviewDialog] = React.useState<ReviewDialogComponent | null>(null)
+  const menuLoadedRef = React.useRef(false)
+
+  const changeMenu = React.useCallback((open: boolean) => {
+    if (open) {
+      loadExports().catch(() => {})
+      loadReviewDialog().catch(() => {})
+      if (!menuLoadedRef.current) {
+        loadExportMenu().then(
+          (mod) => {
+            menuLoadedRef.current = true
+            setMenuComponent(() => mod.ExportDropdownMenu)
+            setMenuOpen(true)
+          },
+          () => toast.error("Couldn't load the export menu. Check your connection and try again."),
+        )
+        return
+      }
+    }
+    setMenuOpen(open)
+  }, [])
+  React.useImperativeHandle(ref, () => ({ openMenu: () => changeMenu(true) }), [changeMenu])
   const [isExporting, setIsExporting] = React.useState(false)
   const [reviewOpen, setReviewOpen] = React.useState(false)
   const [summary, setSummary] = React.useState<IcsSummary | null>(null)
@@ -72,10 +93,16 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
   }
 
   const handleExportICS = async () => {
-    const exports = await loadExportsOrSay()
-    if (!exports) return
-    const { summarizeIcsExport } = exports
-    setSummary(summarizeIcsExport(events, importantDates, semester))
+    let exportsMod: Awaited<ReturnType<typeof loadExports>>
+    let reviewMod: Awaited<ReturnType<typeof loadReviewDialog>>
+    try {
+      ;[exportsMod, reviewMod] = await Promise.all([loadExports(), loadReviewDialog()])
+    } catch {
+      toast.error("Couldn't load the exporter. Check your connection and try again.")
+      return
+    }
+    setReviewDialog(() => reviewMod.ExportReviewDialog)
+    setSummary(exportsMod.summarizeIcsExport(events, importantDates, semester))
     setReviewOpen(true)
   }
 
@@ -120,73 +147,44 @@ export const ExportMenu = React.forwardRef<HTMLButtonElement, ExportMenuProps>(f
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => { if (open) loadExports().catch(() => {}) }}>
-        <DropdownMenuTrigger asChild>
-          <Button ref={ref} variant="outline" size="sm" disabled={isExporting}>
-            <Download className="w-4 h-4 mr-2" />
-            {isExporting ? "Exporting..." : "Export"}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-            Export your schedule
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
+      {MenuComponent ? (
+        <MenuComponent
+          open={menuOpen}
+          onOpenChange={changeMenu}
+          isExporting={isExporting}
+          hasEvents={events.length > 0}
+          onExportICS={handleExportICS}
+          onExportPNG={handleExportPNG}
+          onExportCSV={handleExportCSV}
+          onBackup={handleBackup}
+          onCopyText={handleCopyText}
+        />
+      ) : (
+        <Button
+          data-slot="dropdown-menu-trigger"
+          variant="outline"
+          disabled={isExporting}
+          aria-haspopup="menu"
+          aria-expanded={false}
+          onClick={() => changeMenu(true)}
+        >
+          <Download />
+          {isExporting ? "Exporting..." : "Export"}
+        </Button>
+      )}
 
-          <DropdownMenuItem onClick={handleExportICS}>
-            <Calendar className="w-4 h-4 mr-2" />
-            <div className="flex-1">
-              <div>Add to Calendar (.ics)</div>
-              <div className="text-[10px] text-muted-foreground">For Google/Apple/Outlook Calendar</div>
-            </div>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem onClick={handleExportPNG} disabled={isExporting}>
-            <ImageIcon className="w-4 h-4 mr-2" />
-            <div className="flex-1">
-              <div>Export PNG Image</div>
-              <div className="text-[10px] text-muted-foreground">A picture of the week grid</div>
-            </div>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem onClick={handleExportCSV}>
-            <Table className="w-4 h-4 mr-2" />
-            <div className="flex-1">
-              <div>Export CSV</div>
-              <div className="text-[10px] text-muted-foreground">For spreadsheets (re-importable)</div>
-            </div>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem onClick={handleBackup}>
-            <Save className="w-4 h-4 mr-2" />
-            <div className="flex-1">
-              <div>Download Backup (.json)</div>
-              <div className="text-[10px] text-muted-foreground">Full restore-able backup</div>
-            </div>
-          </DropdownMenuItem>
-
-          <DropdownMenuSeparator />
-
-          <DropdownMenuItem onClick={handleCopyText}>
-            <FileText className="w-4 h-4 mr-2" />
-            <div className="flex-1">
-              <div>Copy Text Summary</div>
-              <div className="text-[10px] text-muted-foreground">Plain text to clipboard</div>
-            </div>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <ExportReviewDialog
-        open={reviewOpen}
-        onOpenChange={setReviewOpen}
-        summary={summary}
-        onConfirm={handleConfirmICS}
-        onSetupSemester={() => {
-          setReviewOpen(false)
-          onSetupSemester?.()
-        }}
-      />
+      {ReviewDialog && (
+        <ReviewDialog
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          summary={summary}
+          onConfirm={handleConfirmICS}
+          onSetupSemester={() => {
+            setReviewOpen(false)
+            onSetupSemester?.()
+          }}
+        />
+      )}
     </>
   )
-})
+}))

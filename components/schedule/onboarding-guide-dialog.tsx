@@ -1,10 +1,8 @@
 "use client"
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { ONBOARDING_STEPS } from "./onboarding-banner"
-import { Sparkles, Plus, Upload } from "lucide-react"
-import type { ReactNode } from "react"
+import { KeyboardShortcutsHelp } from "./keyboard-shortcuts"
 
 interface OnboardingGuideDialogProps {
   open: boolean
@@ -15,89 +13,31 @@ interface OnboardingGuideDialogProps {
 }
 
 export function OnboardingGuideDialog({ open, onOpenChange, onLoadExample, onAddEvent, onManageData }: OnboardingGuideDialogProps) {
+  const choose = (action: () => void) => {
+    onOpenChange(false)
+    action()
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader className="space-y-2">
-          <DialogTitle className="flex items-center gap-2 text-lg font-semibold">
-            <Sparkles className="w-5 h-5 text-primary" />
-            Getting started
-          </DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            Three steps to get your classes into the grid. You can reopen this guide anytime.
-          </p>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>How it works</DialogTitle>
+          <DialogDescription>Your browser saves this schedule. Download a JSON backup before you switch devices or clear site data.</DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {ONBOARDING_STEPS.map((step) => (
-              <div key={step.title} className="flex items-start gap-3 rounded-md border border-border/60 p-3 bg-background/60">
-                <div className="mt-0.5" aria-hidden>
-                  {step.icon}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">{step.title}</p>
-                  <p className="text-xs text-muted-foreground leading-snug">{step.description}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="h-px bg-border/60" />
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <GuideAction
-              label="Load example semester"
-              description="Populate the sample first-year schedule so you can explore features."
-              icon={<Sparkles className="w-4 h-4 text-primary" />}
-              onClick={() => {
-                onLoadExample()
-                onOpenChange(false)
-              }}
-            />
-            <GuideAction
-              label="Add your first event"
-              description="Open the event dialog to add a class, study block, or exam."
-              icon={<Plus className="w-4 h-4 text-primary" />}
-              onClick={() => {
-                onAddEvent()
-                onOpenChange(false)
-              }}
-            />
-            <GuideAction
-              label="Paste a whole schedule"
-              description="Smart Paste your registrar text, or import a CSV / ICS / backup file."
-              icon={<Upload className="w-4 h-4 text-primary" />}
-              onClick={() => {
-                onManageData()
-                onOpenChange(false)
-              }}
-            />
-          </div>
+        <div className="space-y-3 text-sm leading-relaxed">
+          <p>Choose every day a class meets when you add it. You can edit those meetings together or change just one.</p>
+          <p>On the week grid, select a free time to add a class. Drag a class to move it or drag its bottom edge to change the end time. A red outline marks a conflict.</p>
+          <p>Use Important dates for exams, deadlines and breaks. Set semester dates to stop weekly classes at the end of the term.</p>
+          <p>Choose Export to download an ICS file for Google Calendar, Apple Calendar or Outlook.</p>
+        </div>
+        <KeyboardShortcutsHelp />
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => choose(onAddEvent)}>Add event</Button>
+          <Button variant="outline" onClick={() => choose(onManageData)}>Paste classes</Button>
+          <Button variant="ghost" onClick={() => choose(onLoadExample)}>Load example</Button>
         </div>
       </DialogContent>
     </Dialog>
-  )
-}
-
-interface GuideActionProps {
-  label: string
-  description: string
-  icon: ReactNode
-  onClick: () => void
-}
-
-function GuideAction({ label, description, icon, onClick }: GuideActionProps) {
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3 bg-card/50 shadow-[var(--shadow-xs)]">
-      <div className="flex items-center gap-2">
-        <div aria-hidden>{icon}</div>
-        <p className="text-sm font-semibold text-foreground">{label}</p>
-      </div>
-      <p className="text-xs text-muted-foreground leading-snug flex-1">{description}</p>
-      <Button size="sm" onClick={onClick} className="self-start">
-        Continue
-      </Button>
-    </div>
   )
 }

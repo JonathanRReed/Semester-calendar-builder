@@ -10,9 +10,9 @@ Schedule data is stored in the current browser. Export a JSON backup before clea
 
 ## Build a semester
 
-Start with `Load Example Semester` or add your own events. Set the term's start and end through `Set Semester Dates` before exporting recurring classes.
+Choose `Load example` to try the weekly calendar, or start with your own schedule. Set the start and end under `Set semester dates` before exporting recurring classes.
 
-For one event, choose `Add Event`, select its type, enter the time and location, and save. For several courses, open `Manage Data`, then `Add Semester Info`.
+Choose `Add event` for one class or `Paste classes` for several. Once you have a schedule, use `Manage data` to paste more classes or import a file. On a phone, tap a day to see its agenda.
 
 Smart Paste accepts text from a registrar, Banner, Workday, or a syllabus. Review and correct the detected courses before importing; nothing is added silently. Lines it could not read are listed under the preview, and a ticked row needs days and a start and end time before it can be imported. Bulk Format accepts one course per line:
 
@@ -26,9 +26,9 @@ Day shorthands include `MWF`, `TR`, `TTh`, and `Mon,Wed`. Unparsed lines are rep
 
 ## Export and restore
 
-`Add to Calendar (.ics)` shows a review of recurring classes, semester bounds, breaks, exams, deadlines, and asynchronous-course notes. Times use floating local time. Check the destination calendar's dates and times after import, especially when moving between time zones.
+`Add to calendar (.ics)` shows a review of recurring classes, semester bounds, breaks, exams, deadlines, and asynchronous-course notes. Times use floating local time. Check the destination calendar's dates and times after import, especially when moving between time zones.
 
-CSV preserves recurrence information for re-import. JSON stores a complete backup that can be restored through `Manage Data`; a file that isn't a backup is refused and changes nothing, and the restore says how many items it skipped. PNG exports an image; Text copies a formatted summary.
+CSV preserves recurrence information for re-import. JSON stores a complete backup that can be restored through `Manage data`; a file that isn't a backup is refused and changes nothing, and the restore says how many items it skipped. PNG exports an image; Text copies a formatted summary.
 
 ## Develop
 

@@ -29,7 +29,7 @@ export function useKeyboardShortcuts({
 }: KeyboardShortcutsOptions) {
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
-            if (!enabled) return
+            if (!enabled || event.defaultPrevented || document.querySelector('[role="dialog"][data-state="open"], [role="menu"]')) return
 
             const target = event.target as HTMLElement
             if (

@@ -55,15 +55,18 @@ interface LazyDialogState<C extends AnyComponent> {
 }
 
 /**
- * A lazily loaded dialog that survives a failed download. The dialogs load while the page
- * loads; a failure then renders nothing and leaves the page alone. Opening the dialog later
- * downloads the code again, and a failure while it is open calls onLoadError. Only a failed
- * download is a DialogLoadError. Any other error, including a dialog module that throws while
- * it loads, goes on to the page's own error screen, whether the dialog is open or not.
+ * A lazily loaded dialog that survives a failed download. Closed dialogs stay unmounted
+ * until first opened so their chunks do not load on startup. Once opened, the dialog stays
+ * mounted across close transitions so focus restoration works cleanly. Opening again after
+ * a failed download tries a fresh copy, and a failure while open calls onLoadError. Any
+ * other error goes on to the page's own error screen.
  */
 export class LazyDialog<C extends AnyComponent> extends React.Component<LazyDialogProps<C>, LazyDialogState<C>> {
+  private hasOpened: boolean
+
   constructor(props: LazyDialogProps<C>) {
     super(props)
+    this.hasOpened = props.open
     this.state = { Dialog: lazyDialog(props.load), error: null, wasOpen: props.open }
   }
 
@@ -81,6 +84,14 @@ export class LazyDialog<C extends AnyComponent> extends React.Component<LazyDial
     return { wasOpen: props.open }
   }
 
+  componentDidMount() {
+    if (this.props.open) this.hasOpened = true
+  }
+
+  componentDidUpdate() {
+    if (this.props.open) this.hasOpened = true
+  }
+
   componentDidCatch(error: Error) {
     if (error instanceof DialogLoadError && this.props.open) this.props.onLoadError()
   }
@@ -91,6 +102,7 @@ export class LazyDialog<C extends AnyComponent> extends React.Component<LazyDial
       if (!(error instanceof DialogLoadError)) throw error
       return null
     }
+    if (!this.props.open && !this.hasOpened) return null
     return <React.Suspense fallback={null}>{this.props.children(Dialog)}</React.Suspense>
   }
 }

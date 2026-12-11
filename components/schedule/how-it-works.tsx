@@ -1,3 +1,5 @@
+import React from "react"
+
 const STEPS = [
   {
     title: "Add your classes and study blocks",
@@ -13,18 +15,17 @@ const STEPS = [
   },
 ] as const
 
-export function HowItWorks() {
+export const HowItWorks = React.memo(function HowItWorks() {
   return (
     <section
       id="how-it-works"
       aria-labelledby="how-it-works-heading"
       className="max-w-7xl mx-auto px-3 sm:px-4 pb-8 print:hidden"
     >
-      <div className="glass-card rounded-lg p-4 sm:p-6 space-y-6 shadow-[var(--shadow-xs)]">
+      <details className="border-t py-5">
+        <summary className="cursor-pointer text-base font-bold" id="how-it-works-heading">How it works</summary>
+        <div className="mt-4 space-y-6">
         <div className="space-y-4">
-          <h2 id="how-it-works-heading" className="text-lg sm:text-xl font-bold text-foreground">
-            How it works
-          </h2>
           <p className="text-sm leading-6 text-muted-foreground max-w-3xl">
             Semester Calendar Builder is a browser planner for laying out one semester of
             classes, study blocks, exams, and deadlines on a single grid.
@@ -79,7 +80,8 @@ export function HowItWorks() {
             </a>
           </nav>
         </div>
-      </div>
+        </div>
+      </details>
     </section>
   )
-}
+})

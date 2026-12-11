@@ -4,18 +4,15 @@ import * as React from "react"
 import { toast } from "sonner"
 import { confirmToast } from "./confirm-toast"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
-import { Database, Upload, RotateCcw, Plus } from "lucide-react"
+import { FolderOpen } from "lucide-react"
+import type { StoredSchedule } from "@/lib/schedule-utils"
+import { createLatestRequests } from "@/lib/latest-request"
+import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
+import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent, SemesterDates } from "@/types/schedule"
 
-// Import code and the Add Semester Info dialog load on first use. The menu opening
-// starts the download, so they are ready by the time an item is picked. A failed
-// download shows a toast and leaves the page as it was.
+// Menu, import code, and the Add Semester Info dialog load on first use.
+const loadDataMenu = () => import("./data-management-menu")
+type DataMenuComponent = Awaited<ReturnType<typeof loadDataMenu>>["DataManagementMenu"]
 const loadBulkDialog = () => import("./bulk-input-dialog")
 type BulkDialogComponent = Awaited<ReturnType<typeof loadBulkDialog>>["BulkInputDialog"]
 const loadImporters = () => Promise.all([import("@/lib/import-utils"), import("@/lib/backup-restore")])
@@ -23,10 +20,6 @@ const preloadImportCode = () => {
   loadBulkDialog().catch(() => {})
   loadImporters().catch(() => {})
 }
-import type { StoredSchedule } from "@/lib/schedule-utils"
-import { createLatestRequests } from "@/lib/latest-request"
-import { SEED_COURSES, SEED_STUDY_BLOCKS, IMPORTANT_DATES } from "@/lib/schedule-data"
-import type { CourseEvent, StudyBlock, ImportantDate, ScheduleEvent, SemesterDates } from "@/types/schedule"
 
 /** Short summary lines under a toast title, one per reason. */
 function ToastLines({ lines }: { lines: string[] }) {
@@ -44,25 +37,26 @@ interface DataManagementProps {
   /** Store a checked backup in one write; returns false when storage refused it. */
   onRestoreBackup: (schedule: StoredSchedule) => boolean
   onUndo?: () => void
+  onNewSchedule: () => void
+  hasSchedule: boolean
   existingEvents?: ScheduleEvent[]
   /** The planner's term, so an .ics import can say when a file stops repeating a class sooner. */
   semesterDates?: SemesterDates | null
 }
 
 export type DataManagementHandle = {
-  openMenu: () => void
   openBulkInput: () => void
   triggerFileImport: () => void
   resetToExample: () => void
-  clearAll: () => void
 }
 
-export const DataManagement = React.forwardRef<DataManagementHandle, DataManagementProps>(function DataManagement(
-  { onDataUpdate, onRestoreBackup, onUndo, existingEvents = [], semesterDates = null }: DataManagementProps,
+export const DataManagement = React.memo(React.forwardRef<DataManagementHandle, DataManagementProps>(function DataManagement(
+  { onDataUpdate, onRestoreBackup, onUndo, onNewSchedule, hasSchedule, existingEvents = [], semesterDates = null }: DataManagementProps,
   ref,
 ) {
   const [bulkInputOpen, setBulkInputOpen] = React.useState(false)
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const [MenuComponent, setMenuComponent] = React.useState<DataMenuComponent | null>(null)
   const [BulkInputDialog, setBulkInputDialog] = React.useState<BulkDialogComponent | null>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   // Set when a menu item opens a confirmation, so the closing menu leaves focus in the toast.
@@ -95,7 +89,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       if (!request.isLatest()) return
       const [{ parseCSVToSchedule, parseICSToSchedule }, { checkBackupFile, listReasons, partialRestoreQuestion, restoreToastTitle }] = importers
 
-      // JSON backup → full restore (replace everything, incl. semester dates).
+      // JSON backup -> full restore (replace everything, incl. semester dates).
       // Checked first: a file that isn't a usable backup changes nothing.
       if (name.endsWith(".json")) {
         const check = checkBackupFile(content)
@@ -168,7 +162,7 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
   }
 
   const handleResetToExample = React.useCallback(() => {
-    confirmToast("This will replace all current data with the example semester.", "Continue", () => {
+    confirmToast("Replace your events and important dates with the example?", "Continue", () => {
       onDataUpdate({
         courses: SEED_COURSES,
         studyBlocks: SEED_STUDY_BLOCKS,
@@ -180,14 +174,14 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
   }, [onDataUpdate])
 
   const handleClearAll = React.useCallback(() => {
-    confirmToast("This will clear all schedule data. This action cannot be undone.", "Clear All", () => {
+    confirmToast("Clear all events and important dates?", "Clear All", () => {
       onDataUpdate({
         courses: [],
         studyBlocks: [],
         importantDates: [],
         mode: "replace",
       })
-      toast.success("All schedule data cleared")
+      toast.success("Events and important dates cleared")
     }, triggerRef.current)
   }, [onDataUpdate])
 
@@ -206,12 +200,6 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
   React.useImperativeHandle(
     ref,
     () => ({
-      openMenu: () => {
-        setMenuOpen(true)
-        requestAnimationFrame(() => {
-          triggerRef.current?.focus()
-        })
-      },
       openBulkInput,
       triggerFileImport: () => {
         setMenuOpen(false)
@@ -221,12 +209,8 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
         setMenuOpen(false)
         handleResetToExample()
       },
-      clearAll: () => {
-        setMenuOpen(false)
-        handleClearAll()
-      },
     }),
-    [handleResetToExample, handleClearAll, openBulkInput],
+    [handleResetToExample, openBulkInput],
   )
 
   const handleTriggerImport = React.useCallback(() => {
@@ -234,67 +218,53 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
     importInputRef.current?.click()
   }, [])
 
+  const handleMenuOpenChange = React.useCallback((open: boolean) => {
+    if (open) preloadImportCode()
+    setMenuOpen(open)
+  }, [])
+
+  const handleFirstMenuOpen = React.useCallback(() => {
+    preloadImportCode()
+    loadDataMenu().then(
+      (mod) => {
+        setMenuComponent(() => mod.DataManagementMenu)
+        setMenuOpen(true)
+      },
+      () => toast.error("Couldn't load Manage data. Check your connection and try again."),
+    )
+  }, [])
+
   return (
     <>
-      <DropdownMenu
-        open={menuOpen}
-        onOpenChange={(open) => {
-          if (open) preloadImportCode()
-          setMenuOpen(open)
-        }}
-      >
-        <DropdownMenuTrigger asChild>
-          <Button ref={triggerRef} variant="outline" size="sm" aria-expanded={menuOpen}>
-            <Database className="w-4 h-4 mr-2" />
-            Manage Data
+      {hasSchedule && (
+        MenuComponent ? (
+          <MenuComponent
+            open={menuOpen}
+            onOpenChange={handleMenuOpenChange}
+            triggerRef={triggerRef}
+            confirmPendingRef={confirmPendingRef}
+            onOpenBulkInput={openBulkInput}
+            onTriggerImport={handleTriggerImport}
+            onNewSchedule={onNewSchedule}
+            onResetToExample={handleResetToExample}
+            onClearAll={handleClearAll}
+          />
+        ) : (
+          <Button
+            ref={triggerRef}
+            data-slot="dropdown-menu-trigger"
+            variant="outline"
+            aria-label="Manage data"
+            title="Manage data"
+            aria-haspopup="menu"
+            aria-expanded={false}
+            onClick={handleFirstMenuOpen}
+          >
+            <FolderOpen />
+            <span className="hidden sm:inline">Manage data</span>
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-56"
-          onCloseAutoFocus={(event) => {
-            if (!confirmPendingRef.current) return
-            confirmPendingRef.current = false
-            event.preventDefault()
-          }}
-        >
-          <DropdownMenuItem onClick={openBulkInput}>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Semester Info
-          </DropdownMenuItem>
-
-          <DropdownMenuSeparator />
-
-          <DropdownMenuItem onClick={handleTriggerImport}>
-            <Upload className="w-4 h-4 mr-2" />
-            Import CSV / ICS / Backup
-          </DropdownMenuItem>
-
-          <DropdownMenuSeparator />
-
-          <DropdownMenuItem
-            onClick={() => {
-              confirmPendingRef.current = true
-              setMenuOpen(false)
-              handleResetToExample()
-            }}
-          >
-            <RotateCcw className="w-4 h-4 mr-2" />
-            Reset to Example
-          </DropdownMenuItem>
-
-          <DropdownMenuItem
-            onClick={() => {
-              confirmPendingRef.current = true
-              setMenuOpen(false)
-              handleClearAll()
-            }}
-            className="text-destructive"
-          >
-            Clear All Data
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        )
+      )}
 
       <input ref={importInputRef} type="file" accept=".csv,.ics,.json" onChange={handleFileImport} className="hidden" />
 
@@ -308,4 +278,4 @@ export const DataManagement = React.forwardRef<DataManagementHandle, DataManagem
       )}
     </>
   )
-})
+}))

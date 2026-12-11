@@ -1,53 +1,69 @@
 "use client"
 
-import React, { useState, useRef } from "react"
+import React, { useState, useRef, useEffect } from "react"
 import { createPortal } from "react-dom"
 import type { ScheduleEvent } from "@/types/schedule"
 
 interface TooltipProps {
   event: ScheduleEvent
+  time: string
   children: React.ReactNode
 }
 
-export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipProps) {
+export const Tooltip = React.memo(function Tooltip({ event, time, children }: TooltipProps) {
   const [isVisible, setIsVisible] = useState(false)
-  const [position, setPosition] = useState({ x: 0, y: 0 })
   const tooltipRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLDivElement>(null)
+  const sizeRef = useRef<{ width: number; height: number } | null>(null)
+  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const rafRef = useRef<number | null>(null)
 
-  const updatePosition = (clientX: number, clientY: number) => {
-    if (tooltipRef.current) {
-      const tooltip = tooltipRef.current
+  const applyPosition = () => {
+    rafRef.current = null
+    const tooltip = tooltipRef.current
+    if (!tooltip) return
+    if (!sizeRef.current) {
       const rect = tooltip.getBoundingClientRect()
-      const viewportWidth = window.innerWidth
-      const viewportHeight = window.innerHeight
+      sizeRef.current = { width: rect.width, height: rect.height }
+    }
+    const { width, height } = sizeRef.current
+    const { x: clientX, y: clientY } = pointerRef.current
+    let x = clientX + 10
+    let y = clientY + 10
+    if (x + width > window.innerWidth) x = clientX - width - 10
+    if (y + height > window.innerHeight) y = clientY - height - 10
+    tooltip.style.transform = `translate3d(${x}px, ${y}px, 0)`
+    tooltip.style.visibility = "visible"
+  }
 
-      let x = clientX + 10
-      let y = clientY + 10
-
-      if (x + rect.width > viewportWidth) {
-        x = clientX - rect.width - 10
-      }
-      if (y + rect.height > viewportHeight) {
-        y = clientY - rect.height - 10
-      }
-
-      setPosition({ x, y })
+  const schedulePosition = (clientX: number, clientY: number) => {
+    pointerRef.current = { x: clientX, y: clientY }
+    if (rafRef.current === null) {
+      rafRef.current = requestAnimationFrame(applyPosition)
     }
   }
 
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+  }, [])
+
   const handleMouseEnter = (e: React.MouseEvent) => {
+    sizeRef.current = null
     setIsVisible(true)
-    updatePosition(e.clientX, e.clientY)
+    schedulePosition(e.clientX, e.clientY)
   }
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (isVisible) {
-      updatePosition(e.clientX, e.clientY)
+      schedulePosition(e.clientX, e.clientY)
     }
   }
 
   const handleMouseLeave = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
+    sizeRef.current = null
     setIsVisible(false)
   }
 
@@ -56,7 +72,7 @@ export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipP
       return (
         <div className="space-y-1">
           <div className="font-medium">{event.title}</div>
-          <div className="text-sm opacity-75">Study Block</div>
+          <div className="text-sm">{time}</div>
           {event.notes && <div className="text-sm">{event.notes}</div>}
         </div>
       )
@@ -66,9 +82,9 @@ export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipP
       return (
         <div className="space-y-1">
           <div className="font-medium">{event.title}</div>
-          <div className="text-sm opacity-75">
-            {event.courseCode} - {event.section}
-          </div>
+          <div className="text-sm">{time}</div>
+          {(event.courseCode || event.section) && <div className="text-sm">{[event.courseCode, event.section].filter(Boolean).join(" ")}</div>}
+          {!!event.credits && <div className="text-sm">{event.credits} credits</div>}
           {event.location && <div className="text-sm">Location: {event.location}</div>}
           {event.instructor && <div className="text-sm">Instructor: {event.instructor}</div>}
           {!!event.difficulty && Number.isInteger(event.difficulty) && event.difficulty > 0 && event.difficulty <= 5 && (
@@ -88,10 +104,11 @@ export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipP
   return (
     <>
       <div
-        ref={triggerRef}
         onMouseEnter={handleMouseEnter}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
+        onPointerDown={handleMouseLeave}
+        onKeyDown={handleMouseLeave}
         className="w-full h-full"
       >
         {children}
@@ -101,11 +118,8 @@ export const Tooltip = React.memo(function Tooltip({ event, children }: TooltipP
         createPortal(
           <div
             ref={tooltipRef}
-            className="fixed z-tooltip pointer-events-none bg-popover text-popover-foreground p-3 rounded-lg border border-border shadow-lg max-w-xs"
-            style={{
-              left: `${position.x}px`,
-              top: `${position.y}px`,
-            }}
+            className="fixed left-0 top-0 z-tooltip pointer-events-none bg-popover text-popover-foreground p-3 rounded-lg border border-border shadow-lg max-w-xs wrap-anywhere print:hidden"
+            style={{ visibility: "hidden", willChange: "transform" }}
           >
             {renderTooltipContent()}
           </div>,

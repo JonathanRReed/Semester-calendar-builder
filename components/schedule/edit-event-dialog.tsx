@@ -40,7 +40,7 @@ export function EditEventDialog({
   allEvents = [],
   onCloseAutoFocus,
 }: EditEventDialogProps) {
-  const [formData, setFormData] = useState<Partial<ScheduleEvent>>({})
+  const [formData, setFormData] = useState<Partial<ScheduleEvent>>(() => (event ? { ...event } : {}))
   const [editMode, setEditMode] = useState<EditMode>(null)
   const [showModeDialog, setShowModeDialog] = useState(false)
   const [pendingAction, setPendingAction] = useState<"save" | "delete" | null>(null)
@@ -173,7 +173,7 @@ export function EditEventDialog({
 
   if (!event) return null
 
-  const isStudyBlock = event.type === "study"
+  const isStudyBlock = (formData.type ?? event.type) === "study"
 
   if (showModeDialog) {
     return (
@@ -236,7 +236,7 @@ export function EditEventDialog({
       <DialogContent className="max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            Edit {isStudyBlock ? "Study Block" : "Course"}
+            Edit event
             {isRecurring && siblingCount > 1 && (
               <span className="inline-flex items-center gap-1 text-xs font-normal text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded">
                 <Repeat className="w-3 h-3" />
@@ -244,6 +244,7 @@ export function EditEventDialog({
               </span>
             )}
           </DialogTitle>
+          <DialogDescription className="sr-only">{event.title}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -261,7 +262,7 @@ export function EditEventDialog({
             <div>
               <Label htmlFor="day">Day</Label>
               <Select value={formData.day || ""} onValueChange={(value) => setFormData({ ...formData, day: value })}>
-                <SelectTrigger>
+                <SelectTrigger id="day">
                   <SelectValue placeholder="Select day" />
                 </SelectTrigger>
                 <SelectContent>
@@ -278,9 +279,13 @@ export function EditEventDialog({
               <Label htmlFor="type">Type</Label>
               <Select
                 value={formData.type || ""}
-                onValueChange={(value: ScheduleEvent["type"]) => setFormData({ ...formData, type: value })}
+                onValueChange={(value: ScheduleEvent["type"]) => setFormData({
+                  ...(value === "study" ? {} : { courseCode: "", section: "", location: "" }),
+                  ...formData,
+                  type: value,
+                })}
               >
-                <SelectTrigger>
+                <SelectTrigger id="type">
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -295,7 +300,7 @@ export function EditEventDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="startTime">Start Time</Label>
+              <Label htmlFor="startTime">Start time</Label>
               <Input
                 id="startTime"
                 type="time"
@@ -305,7 +310,7 @@ export function EditEventDialog({
             </div>
 
             <div>
-              <Label htmlFor="endTime">End Time</Label>
+              <Label htmlFor="endTime">End time</Label>
               <Input
                 id="endTime"
                 type="time"
@@ -320,9 +325,9 @@ export function EditEventDialog({
 
           {!isStudyBlock && (
             <>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-2">
                 <div>
-                  <Label htmlFor="courseCode">Course Code</Label>
+                  <Label htmlFor="courseCode">Course code</Label>
                   <Input
                     id="courseCode"
                     value={(formData as Partial<CourseEvent>).courseCode || ""}
@@ -390,15 +395,15 @@ export function EditEventDialog({
         </div>
 
         <DialogFooter className="flex justify-between sm:justify-between">
-          <Button variant="destructive" onClick={handleDelete} className="gap-1">
+          <Button variant="ghost" onClick={handleDelete} className="gap-1 text-destructive">
             <Trash2 className="w-4 h-4" />
             Delete
           </Button>
-          <div className="space-x-2">
+          <div className="flex gap-2 max-sm:[&>button]:flex-1">
             <Button variant="outline" onClick={handleClose}>
               Cancel
             </Button>
-            <Button onClick={handleSave} disabled={!!timeProblem}>Save</Button>
+            <Button onClick={handleSave} disabled={!!timeProblem || !formData.title?.trim()}>Save</Button>
           </div>
         </DialogFooter>
       </DialogContent>
