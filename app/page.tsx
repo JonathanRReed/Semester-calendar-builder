@@ -14,7 +14,7 @@ const plannerSchema = {
   // A committed literal, not the build clock, so a rebuild of an unchanged
   // commit emits the same date. Keep it equal to <lastmod> for this URL in
   // public/sitemap.xml, and move both when this page's content changes.
-  dateModified: "2026-08-21",
+  dateModified: "2026-12-11",
   isAccessibleForFree: true,
   description:
     "Browser-based semester planner for classes, study blocks, exams, and deadlines. Schedules are saved in the browser's local storage, with no account and no server copy, and can be exported as ICS, CSV, PNG, or a JSON backup.",

@@ -1,248 +1,131 @@
 "use client"
 
-import { useState } from "react"
-import { Plus, Calendar, Clock, GraduationCap, Coffee, Trash2, BookOpen } from "lucide-react"
+import React, { useMemo, useRef, useState } from "react"
+import { Plus, Clock, GraduationCap, Coffee, Trash2, BookOpen } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { ImportantDate } from "@/types/schedule"
-import { AddDateDialog } from "./add-date-dialog"
-import { dateChipStyle, dateIconStyle } from "@/lib/event-theme"
+import { dateChipStyle } from "@/lib/event-theme"
+import { inclusiveDayCount, localDateKey } from "@/lib/calendar-utils"
+import { useLocalToday } from "@/hooks/use-current-time"
+import { LazyDialog } from "./lazy-dialog"
+
+const loadAddDateDialog = () => import("./add-date-dialog").then(mod => mod.AddDateDialog)
 
 interface OverviewSectionProps {
   dates: ImportantDate[]
   onAddDate: (date: Omit<ImportantDate, "id">) => void
   onDeleteDate: (id: string) => void
-  className?: string
+  compact?: boolean
 }
 
-export function OverviewSection({ dates, onAddDate, onDeleteDate, className }: OverviewSectionProps) {
-  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
-  const [presetType, setPresetType] = useState<ImportantDate["type"] | null>(null)
+const presets = [
+  { type: "exam", label: "Exam", Icon: GraduationCap },
+  { type: "deadline", label: "Deadline", Icon: Clock },
+  { type: "break", label: "Break", Icon: Coffee },
+  { type: "finals", label: "Finals", Icon: BookOpen },
+] as const
 
-  const getDateIcon = (type: ImportantDate["type"]) => {
-    switch (type) {
-      case "deadline":
-        return <Clock className="w-4 h-4" />
-      case "break":
-        return <Coffee className="w-4 h-4" />
-      case "exam":
-        return <GraduationCap className="w-4 h-4" />
-      case "finals":
-        return <BookOpen className="w-4 h-4" />
-      default:
-        return <Calendar className="w-4 h-4" />
+export const OverviewSection = React.memo(function OverviewSection({ dates, onAddDate, onDeleteDate, compact }: OverviewSectionProps) {
+  const [preset, setPreset] = useState<ImportantDate["type"] | null>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const now = useLocalToday()
+  const today = now ? localDateKey(now) : ""
+
+  const { upcoming, past } = useMemo(() => {
+    const sorted = [...dates].sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? "").localeCompare(b.startTime ?? ""))
+    const nextPast: ImportantDate[] = []
+    const nextUpcoming: ImportantDate[] = []
+    for (const date of sorted) {
+      if ((date.endDate || date.date) < today) nextPast.push(date)
+      else nextUpcoming.push(date)
+    }
+    return { upcoming: nextUpcoming, past: nextPast }
+  }, [dates, today])
+
+  const openPreset = (type: ImportantDate["type"]) => {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setPreset(type)
+  }
+
+  const restoreFocus = (event: Event) => {
+    const opener = openerRef.current
+    openerRef.current = null
+    if (opener?.isConnected && opener !== document.body) {
+      event.preventDefault()
+      opener.focus()
     }
   }
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString + "T00:00:00")
-    return date.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    })
-  }
-
-  const formatDateRange = (startDate: string, endDate?: string) => {
-    if (!endDate) {
-      return formatDate(startDate)
-    }
-    const start = new Date(startDate + "T00:00:00")
-    const end = new Date(endDate + "T00:00:00")
-
-    if (start.getMonth() === end.getMonth()) {
-      return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${end.getDate()}`
-    }
-
-    return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
-  }
-
-  const getDaysCount = (startDate: string, endDate?: string) => {
-    if (!endDate) return 1
-    const start = new Date(startDate + "T00:00:00")
-    const end = new Date(endDate + "T00:00:00")
-    const diffTime = end.getTime() - start.getTime()
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1
-  }
-
-  const sortedDates = [...dates].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-
-  const breakCount = dates.filter(d => d.type === "break").length
-  const examCount = dates.filter(d => d.type === "exam").length
-  const finalsCount = dates.filter(d => d.type === "finals").length
-  const deadlineCount = dates.filter(d => d.type === "deadline").length
-
-  const handleQuickAdd = (type: ImportantDate["type"]) => {
-    setPresetType(type)
-    setIsAddDialogOpen(true)
-  }
-
-  const handleCloseDialog = () => {
-    setIsAddDialogOpen(false)
-    setPresetType(null)
+  const renderDate = (date: ImportantDate) => {
+    const start = new Date(date.date + "T00:00:00")
+    const month = start.toLocaleDateString("en-US", { month: "short" })
+    const day = start.toLocaleDateString("en-US", { weekday: "short" })
+    const end = date.endDate && new Date(date.endDate + "T00:00:00")
+    return (
+      <li key={date.id} className="flex items-start gap-3 py-3 text-sm break-inside-avoid">
+        <time dateTime={date.date} aria-label={start.toDateString()} className="flex w-11 shrink-0 flex-col items-center rounded-lg border py-1 text-xs" style={dateChipStyle(date.type)}>
+          {month}
+          <span className="text-xl font-bold leading-tight">{start.getDate()}</span>
+        </time>
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <h3 className="font-bold leading-snug">{date.title}</h3>
+          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            <span className="capitalize">{date.type}</span>, {day}
+            {now && now.getFullYear() !== start.getFullYear() && ` ${start.getFullYear()}`}
+            {end && date.endDate && (
+              <> to {end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, {inclusiveDayCount(date.date, date.endDate)} days</>
+            )}
+            {date.startTime && <p>{date.startTime}{date.endTime && ` to ${date.endTime}`}</p>}
+            {date.location && <p>{date.location}</p>}
+            {date.description && <p>{date.description}</p>}
+          </div>
+        </div>
+        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => onDeleteDate(date.id)} aria-label={`Delete ${date.title}`}>
+          <Trash2 />
+        </Button>
+      </li>
+    )
   }
 
   return (
-    <>
-      <Card className={className} data-slot="overview">
-        <CardHeader className="pb-3 sm:pb-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-primary" />
-              <CardTitle role="heading" aria-level={2} className="text-base sm:text-lg leading-tight">Important Dates</CardTitle>
-            </div>
-            <Button onClick={() => setIsAddDialogOpen(true)} size="sm">
-              <Plus className="w-4 h-4 mr-1" />
-              Add
-            </Button>
-          </div>
-
-          <p className="text-xs text-muted-foreground mt-2">
-            Track specific dates, multi-day breaks, and testing periods.
-          </p>
-
-          <div className="flex flex-wrap gap-2 mt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs gap-1.5"
-              onClick={() => handleQuickAdd("break")}
-            >
-              <Coffee className="w-3 h-3" />
-              Break/Holiday
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs gap-1.5"
-              onClick={() => handleQuickAdd("finals")}
-            >
-              <BookOpen className="w-3 h-3" />
-              Finals Week
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs gap-1.5"
-              onClick={() => handleQuickAdd("exam")}
-            >
-              <GraduationCap className="w-3 h-3" />
-              Exam
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs gap-1.5"
-              onClick={() => handleQuickAdd("deadline")}
-            >
-              <Clock className="w-3 h-3" />
-              Deadline
-            </Button>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-2.5">
-          {dates.length > 0 && (
-            <div className="flex flex-wrap gap-2 pb-2 border-b border-border/30 mb-3">
-              {finalsCount > 0 && (
-                <Badge variant="outline" className="text-[10px] gap-1" style={dateChipStyle("finals")}>
-                  <BookOpen className="w-3 h-3" />
-                  {finalsCount} finals
-                </Badge>
-              )}
-              {examCount > 0 && (
-                <Badge variant="outline" className="text-[10px] gap-1" style={dateChipStyle("exam")}>
-                  <GraduationCap className="w-3 h-3" />
-                  {examCount} exam{examCount > 1 ? "s" : ""}
-                </Badge>
-              )}
-              {deadlineCount > 0 && (
-                <Badge variant="outline" className="text-[10px] gap-1" style={dateChipStyle("deadline")}>
-                  <Clock className="w-3 h-3" />
-                  {deadlineCount} deadline{deadlineCount > 1 ? "s" : ""}
-                </Badge>
-              )}
-              {breakCount > 0 && (
-                <Badge variant="outline" className="text-[10px] gap-1" style={dateChipStyle("break")}>
-                  <Coffee className="w-3 h-3" />
-                  {breakCount} break{breakCount > 1 ? "s" : ""}
-                </Badge>
-              )}
-            </div>
-          )}
-
-          {dates.length === 0 && (
-            <div className="text-center py-4 text-muted-foreground">
-              <Calendar className="w-8 h-8 mx-auto mb-2 opacity-40" />
-              <p className="text-sm">No dates added yet</p>
-              <p className="text-xs mt-1">Add exams, deadlines, breaks & finals above</p>
-            </div>
-          )}
-
-          {sortedDates.map((date, index) => {
-            const isMultiDay = !!date.endDate
-            const daysCount = getDaysCount(date.date, date.endDate)
-
-            return (
-              <div
-                key={date.id}
-                className="flex items-start gap-3 rounded-lg border border-border/40 bg-card/40 p-2.5 transition-[background-color,transform] duration-300 group hover:bg-card/55 hover:-translate-y-0.5"
-                style={{ animationDelay: `${index * 0.1}s` }}
-              >
-                <div
-                  className="p-1.5 rounded-lg border group-hover:scale-110 transition-transform"
-                  style={dateIconStyle(date.type)}
-                >
-                  {getDateIcon(date.type)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-32 flex-1 basis-0">
-                      <h3 className="font-medium text-sm text-foreground leading-tight">{date.title}</h3>
-                      <p className="text-muted-foreground text-[11px] mt-0.5">
-                        {formatDateRange(date.date, date.endDate)}
-                        {isMultiDay && (
-                          <span className="ml-1">({daysCount} days)</span>
-                        )}
-                        {date.startTime && (
-                          <span className="ml-1">
-                            · {date.startTime}
-                            {date.endTime ? `–${date.endTime}` : ""}
-                          </span>
-                        )}
-                      </p>
-                      {date.location && <p className="text-muted-foreground text-[11px] mt-0.5">📍 {date.location}</p>}
-                      {date.description && <p className="text-muted-foreground text-[11px] mt-0.5">{date.description}</p>}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant="outline" className="text-[10px] capitalize px-2 py-0.5" style={dateChipStyle(date.type)}>
-                        {date.type === "finals" ? "finals" : date.type}
-                      </Badge>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
-                        onClick={() => onDeleteDate(date.id)}
-                        aria-label={`Delete ${date.title}`}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </CardContent>
-      </Card>
-
-      <AddDateDialog
-        isOpen={isAddDialogOpen}
-        onClose={handleCloseDialog}
-        onAdd={onAddDate}
-        presetType={presetType}
-      />
-    </>
+    <section className={compact ? "" : "rounded-xl border bg-card p-4"}>
+      <div className={compact ? "flex flex-wrap items-center justify-between gap-3" : "space-y-3"}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">Important dates</h2>
+          <Button aria-label="Add date" title="Add date" variant="outline" size="icon" onClick={() => openPreset("event")}><Plus /></Button>
+        </div>
+        <div className={compact ? "flex flex-wrap gap-2" : "grid grid-cols-2 gap-2 print:hidden"}>
+          {presets.map(({ type, label, Icon }) => (
+            <Button key={type} variant="outline" size="sm" onClick={() => openPreset(type)}><Icon />{label}</Button>
+          ))}
+        </div>
+      </div>
+      {upcoming.length > 0 && <ul className="mt-3 divide-y border-t">{upcoming.map(renderDate)}</ul>}
+      {past.length > 0 && (
+        <details className="mt-2 border-t pt-3 text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Past dates ({past.length})</summary>
+          <ul className="divide-y">{past.toReversed().map(renderDate)}</ul>
+        </details>
+      )}
+      <LazyDialog
+        load={loadAddDateDialog}
+        open={preset !== null}
+        onLoadError={() => {
+          toast.error("Couldn't load Add Important Date. Check your connection and try again.")
+          setPreset(null)
+        }}
+      >
+        {(AddDateDialog) => (
+          <AddDateDialog
+            isOpen={preset !== null}
+            onClose={() => setPreset(null)}
+            onAdd={onAddDate}
+            presetType={preset}
+            onCloseAutoFocus={restoreFocus}
+          />
+        )}
+      </LazyDialog>
+    </section>
   )
-}
+})

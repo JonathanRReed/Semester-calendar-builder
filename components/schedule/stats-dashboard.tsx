@@ -1,21 +1,9 @@
 "use client"
 
-import { useMemo } from "react"
-import { useCurrentTime } from "@/hooks/use-current-time"
+import React, { useMemo } from "react"
 import { getUpcomingImportantDates } from "@/lib/calendar-utils"
 import { calculateTotalCredits, countUniqueCourses, getEarliestFixedStart } from "@/lib/schedule-utils"
-import {
-    Clock,
-    BookOpen,
-    TrendingUp,
-    GraduationCap,
-    Laptop,
-    MapPin
-} from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Progress } from "@/components/ui/progress"
 import type { ScheduleEvent, CourseEvent, ImportantDate } from "@/types/schedule"
-import { dateChipStyle } from "@/lib/event-theme"
 
 interface StatsDashboardProps {
     events: ScheduleEvent[]
@@ -102,116 +90,34 @@ export function computeStats(events: ScheduleEvent[], importantDates: ImportantD
     }
 }
 
-export function StatsDashboard({ events, importantDates, className }: StatsDashboardProps) {
-    const now = useCurrentTime()
-    const stats = useMemo(() => computeStats(events, importantDates, now), [events, importantDates, now])
+export const StatsDashboard = React.memo(function StatsDashboard({ events, importantDates, className }: StatsDashboardProps) {
+    const stats = useMemo(() => computeStats(events, importantDates, null), [events, importantDates])
 
-    const classRatio = stats.totalHours > 0
-        ? (stats.totalClassHours / stats.totalHours) * 100
-        : 0
-
+    const share = stats.totalHours ? 100 * stats.totalClassHours / stats.totalHours : 0
     return (
-        <Card className={`${className} overflow-hidden`}>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-primary" />
-                    This week
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20">
-                        <div className="flex items-center gap-2 text-primary mb-1">
-                            <Clock className="w-4 h-4" />
-                            <span className="text-xs font-medium uppercase tracking-wide">Weekly Hours</span>
-                        </div>
-                        <div className="text-2xl font-bold text-foreground">
-                            {stats.totalHours.toFixed(1)}
-                            <span className="text-sm font-normal text-muted-foreground ml-1">hrs</span>
-                        </div>
-                        <div className="mt-2">
-                            <Progress value={classRatio} className="h-1.5" aria-label="Share of weekly hours in class" />
-                            <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                                <span>Classes: {stats.totalClassHours.toFixed(1)}h</span>
-                                <span>Study: {stats.totalStudyHours.toFixed(1)}h</span>
-                            </div>
-                        </div>
+        <section className={`rounded-xl border bg-card p-4 ${className ?? ""}`}>
+            <h2 className="flex items-baseline justify-between text-lg font-bold">
+                Weekly hours <span>{stats.totalHours.toFixed(1)}</span>
+            </h2>
+            {stats.totalHours > 0 && (
+                <>
+                    <div className="my-3 flex h-2 overflow-hidden rounded-full bg-event-study" aria-hidden>
+                        <div className="bg-event-inperson" style={{ width: `${share}%` }} />
                     </div>
-
-                    <div
-                        className="p-3 rounded-lg border"
-                        style={{
-                            background: "color-mix(in srgb, var(--rp-iris) 10%, transparent)",
-                            borderColor: "color-mix(in srgb, var(--rp-iris) 25%, transparent)",
-                        }}
-                    >
-                        <div className="flex items-center gap-2 mb-1" style={{ color: "var(--iris-text)" }}>
-                            <GraduationCap className="w-4 h-4" />
-                            <span className="text-xs font-medium uppercase tracking-wide">Credits</span>
-                        </div>
-                        <div className="text-2xl font-bold text-foreground">
-                            {stats.totalCredits}
-                            <span className="text-sm font-normal text-muted-foreground ml-1">total</span>
-                        </div>
-                        <div className="text-[10px] text-muted-foreground mt-2">
-                            {stats.uniqueCourses} unique course{stats.uniqueCourses !== 1 ? "s" : ""}
-                        </div>
+                    <div className="flex justify-between text-sm">
+                        <span>Class {stats.totalClassHours.toFixed(1)}h</span>
+                        <span>Study {stats.totalStudyHours.toFixed(1)}h</span>
                     </div>
-                </div>
-
-                <div className="flex gap-2">
-                    <div className="flex-1 p-2 rounded-lg bg-secondary/30 text-center">
-                        <MapPin className="w-4 h-4 mx-auto mb-1" style={{ color: "var(--event-inperson)" }} />
-                        <div className="text-sm font-semibold">{stats.inPersonCount}</div>
-                        <div className="text-[10px] text-muted-foreground">In-Person</div>
-                    </div>
-                    <div className="flex-1 p-2 rounded-lg bg-secondary/30 text-center">
-                        <Laptop className="w-4 h-4 mx-auto mb-1" style={{ color: "var(--event-online)" }} />
-                        <div className="text-sm font-semibold">{stats.onlineCount}</div>
-                        <div className="text-[10px] text-muted-foreground">Online</div>
-                    </div>
-                    <div className="flex-1 p-2 rounded-lg bg-secondary/30 text-center">
-                        <BookOpen className="w-4 h-4 mx-auto mb-1" style={{ color: "var(--event-study)" }} />
-                        <div className="text-sm font-semibold">{stats.studyCount}</div>
-                        <div className="text-[10px] text-muted-foreground">Study</div>
-                    </div>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-border/30">
-                    {stats.busiest && (
-                        <div className="flex items-center justify-between text-xs">
-                            <span className="text-muted-foreground">Busiest day</span>
-                            <span className="font-medium">{stats.busiest.day} ({stats.busiest.count} events)</span>
-                        </div>
-                    )}
-                    {stats.earliest && (
-                        <div className="flex items-center justify-between text-xs">
-                            <span className="text-muted-foreground">Earliest class</span>
-                            <span className="font-medium">{formatTime(stats.earliest)}</span>
-                        </div>
-                    )}
-                </div>
-
-                {stats.upcomingDates.length > 0 && (
-                    <div className="pt-2 border-t border-border/30">
-                        <div className="text-xs font-medium text-muted-foreground mb-2">Coming Up</div>
-                        <div className="space-y-1.5">
-                            {stats.upcomingDates.map((date) => (
-                                <div
-                                    key={date.id}
-                                    className="flex items-center justify-between text-xs p-2 rounded-lg border"
-                                    style={dateChipStyle(date.type)}
-                                >
-                                    <span className="font-medium truncate">{date.title}</span>
-                                    <span className="text-muted-foreground flex-shrink-0 ml-2">
-                                        {new Date(date.date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-            </CardContent>
-        </Card>
+                </>
+            )}
+            <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-2 border-t pt-3 text-sm [&_dd]:text-right [&_dd]:font-bold [&_dt]:text-muted-foreground">
+                <dt>Courses</dt><dd>{stats.uniqueCourses}</dd>
+                <dt>In person</dt><dd>{stats.inPersonCount}</dd>
+                <dt>Online</dt><dd>{stats.onlineCount}</dd>
+                <dt>Study blocks</dt><dd>{stats.studyCount}</dd>
+                {stats.busiest && <><dt>Busiest day</dt><dd>{stats.busiest.day}, {stats.busiest.count} {stats.busiest.count === 1 ? "event" : "events"}</dd></>}
+                {stats.earliest && <><dt>Earliest class</dt><dd>{formatTime(stats.earliest)}</dd></>}
+            </dl>
+        </section>
     )
-}
+})

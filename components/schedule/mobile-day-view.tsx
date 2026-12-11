@@ -1,103 +1,83 @@
 "use client"
 
-import { useState } from "react"
-import { ChevronLeft, ChevronRight, Calendar } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import type { ScheduleEvent } from "@/types/schedule"
+import React, { useMemo } from "react"
+import { Calendar } from "lucide-react"
+import type { DayOfWeek, ScheduleEvent } from "@/types/schedule"
 import { EventCard } from "./event-card"
-import { getCampusStatus } from "@/lib/schedule-utils"
 import { DAYS } from "@/lib/constants"
 
 interface MobileDayViewProps {
   events: ScheduleEvent[]
+  onCampus: Record<DayOfWeek, number>
   conflictingIds: Set<string>
   onEventClick?: (event: ScheduleEvent) => void
   weekDates?: Record<string, string> | null
+  currentDay: DayOfWeek
+  onSelectDay: (day: DayOfWeek) => void
+  filtered: boolean
+  onClearFilters: () => void
 }
 
-export function MobileDayView({ events, conflictingIds, onEventClick, weekDates }: MobileDayViewProps) {
-  const [currentDayIndex, setCurrentDayIndex] = useState(0)
-  const currentDay = DAYS[currentDayIndex] ?? "Mon"
-  const dayEvents = events.filter((event) => event.day === currentDay)
-  const campusStatus = getCampusStatus(events, currentDay)
-  const currentDate = weekDates?.[currentDay]
-
-  const nextDay = () => {
-    setCurrentDayIndex((prev) => (prev + 1) % DAYS.length)
-  }
-
-  const prevDay = () => {
-    setCurrentDayIndex((prev) => (prev - 1 + DAYS.length) % DAYS.length)
-  }
-
-  const getCampusStatusColor = () => {
-    // Use neutral semantic tokens to avoid hard-coded brand colors
-    return "bg-secondary/30 text-muted-foreground border-border/40"
-  }
+export const MobileDayView = React.memo(function MobileDayView({
+  events,
+  onCampus,
+  conflictingIds,
+  onEventClick,
+  weekDates,
+  currentDay,
+  onSelectDay,
+  filtered,
+  onClearFilters,
+}: MobileDayViewProps) {
+  const { countsByDay, dayEvents } = useMemo(() => {
+    const counts: Record<DayOfWeek, number> = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 }
+    const selected: ScheduleEvent[] = []
+    for (const event of events) {
+      if (event.day in counts) counts[event.day as DayOfWeek]++
+      if (event.day === currentDay) selected.push(event)
+    }
+    selected.sort((a, b) => a.startCT.localeCompare(b.startCT))
+    return { countsByDay: counts, dayEvents: selected }
+  }, [events, currentDay])
 
   return (
-    <div className="bg-card/50 border border-border/50 rounded-lg backdrop-blur-sm">
-      <div className="flex items-center justify-between p-4 border-b border-border/50">
-        <Button variant="ghost" size="sm" onClick={prevDay} className="text-muted-foreground hover:text-foreground" aria-label="Previous day">
-          <ChevronLeft className="w-4 h-4" />
-        </Button>
-
-        <div className="text-center">
-          <h2 className="font-semibold text-foreground text-lg">
-            {currentDay}
-            {currentDate && <span className="text-muted-foreground font-normal text-sm ml-1.5">{currentDate}</span>}
-          </h2>
-          <div className={`text-xs px-2 py-1 rounded border mt-1 ${getCampusStatusColor()}`}>
-            {campusStatus === "ON CAMPUS"
-              ? "ON CAMPUS"
-              : campusStatus === "campus optional"
-                ? "Optional"
-                : "Off Campus"}
-          </div>
-        </div>
-
-        <Button variant="ghost" size="sm" onClick={nextDay} className="text-muted-foreground hover:text-foreground" aria-label="Next day">
-          <ChevronRight className="w-4 h-4" />
-        </Button>
+    <div className="rounded-xl border bg-card">
+      <div className="day-picker grid grid-cols-7 border-b p-1" role="group" aria-label="Select day of week">
+        {DAYS.map(day => {
+          const count = countsByDay[day]
+          return (
+            <button
+              key={day}
+              onClick={() => onSelectDay(day)}
+              aria-pressed={day === currentDay}
+              aria-label={`${day} ${weekDates?.[day] ?? ""}, ${count} ${count === 1 ? "event" : "events"}, ${onCampus[day]} on campus for the day`}
+            >
+              {day}
+              {weekDates && <span className="text-[11px] font-normal">{weekDates[day]}</span>}
+              <span className="flex h-1 gap-0.5" aria-hidden>
+                {Array.from({ length: Math.min(4, count) }, (_, i) => <span key={i} className="size-1 rounded-full bg-current" />)}
+              </span>
+            </button>
+          )
+        })}
       </div>
-
-      <div className="flex justify-center py-1 border-b border-border/50" role="tablist" aria-label="Select day of week">
-        {DAYS.map((day, index) => (
-          <button
-            key={index}
-            onClick={() => setCurrentDayIndex(index)}
-            style={{ minWidth: 40, minHeight: 40 }}
-            className={`w-10 h-10 flex items-center justify-center rounded-full transition-colors ${
-              index === currentDayIndex ? "bg-foreground/70" : "bg-transparent hover:bg-border/50"
-            }`}
-            role="tab"
-            aria-selected={index === currentDayIndex}
-            aria-label={day}
-          >
-            <span className={`w-2 h-2 rounded-full ${index === currentDayIndex ? "bg-background" : "bg-border"}`} />
-          </button>
-        ))}
-      </div>
-
-      <div className="p-4 space-y-3 min-h-[300px]">
+      <div className="space-y-2.5 p-3" aria-live="polite">
         {dayEvents.length === 0 ? (
-          <div className="text-center text-muted-foreground py-8">
-            <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
-            <p>No events scheduled for {currentDay}</p>
+          <div className="space-y-2 py-5 text-center text-sm text-muted-foreground">
+            <Calendar className="mx-auto size-5" />
+            <p>{filtered ? "No matches" : "No events"} on {currentDay}</p>
+            {filtered && <button className="underline" onClick={onClearFilters}>Clear filters</button>}
           </div>
-        ) : (
-          dayEvents
-            .sort((a, b) => a.startCT.localeCompare(b.startCT))
-            .map((event) => (
-              <EventCard
-                key={event.id}
-                event={event}
-                onClick={() => onEventClick?.(event)}
-                hasConflict={conflictingIds.has(event.id)}
-              />
-            ))
-        )}
+        ) : dayEvents.map(event => (
+          <EventCard
+            key={event.id}
+            density="agenda"
+            event={event}
+            onSelect={onEventClick}
+            hasConflict={conflictingIds.has(event.id)}
+          />
+        ))}
       </div>
     </div>
   )
-}
+})

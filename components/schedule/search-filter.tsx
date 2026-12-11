@@ -1,11 +1,10 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useRef } from "react"
 import { Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import type { ScheduleEvent } from "@/types/schedule"
+import type { ScheduleEvent, FilterType } from "@/types/schedule"
 
 /** Shared predicate so the grid and the match count agree on what "matches". */
 export function eventMatchesSearch(e: ScheduleEvent, term: string): boolean {
@@ -22,81 +21,37 @@ export function eventMatchesSearch(e: ScheduleEvent, term: string): boolean {
 }
 
 interface SearchFilterProps {
-    events: ScheduleEvent[]
-    onFilteredEvents?: (events: ScheduleEvent[]) => void
-    searchTerm: string
-    onSearchChange: (term: string) => void
-    className?: string
+  events: ScheduleEvent[]
+  activeFilter: FilterType
+  searchTerm: string
+  onSearchChange: (term: string) => void
 }
 
-export function SearchFilter({
-    events,
-    searchTerm,
-    onSearchChange,
-    className
-}: SearchFilterProps) {
-    const [isExpanded, setIsExpanded] = useState(false)
+export function SearchFilter({ events, activeFilter, searchTerm, onSearchChange }: SearchFilterProps) {
+  const [isExpanded, setIsExpanded] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const matchCount = events.filter(e => (activeFilter === "all" || e.type === activeFilter) && eventMatchesSearch(e, searchTerm)).length
+  const close = () => {
+    onSearchChange("")
+    setIsExpanded(false)
+    requestAnimationFrame(() => trigger.current?.focus())
+  }
 
-    const matchCount = useMemo(() => {
-        if (!searchTerm.trim()) return events.length
-        return events.filter((e) => eventMatchesSearch(e, searchTerm)).length
-    }, [events, searchTerm])
-
-    return (
-        <div className={`flex items-center gap-2 ${className}`}>
-            {isExpanded ? (
-                <div className="relative flex-1 max-w-xs animate-fade-in">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <Input
-                        placeholder="Search events..."
-                        value={searchTerm}
-                        onChange={(e) => onSearchChange(e.target.value)}
-                        className="pl-9 pr-8 h-8 text-sm"
-                        autoFocus
-                    />
-                    {searchTerm && (
-                        <button
-                            type="button"
-                            aria-label="Clear search"
-                            onClick={() => onSearchChange("")}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        >
-                            <X className="w-4 h-4" />
-                        </button>
-                    )}
-                </div>
-            ) : (
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setIsExpanded(true)}
-                    className="h-8 px-2"
-                    aria-label="Search events"
-                >
-                    <Search className="w-4 h-4" aria-hidden />
-                </Button>
-            )}
-
-            {isExpanded && searchTerm && (
-                <Badge variant="secondary" className="text-[10px] h-5">
-                    {matchCount} result{matchCount !== 1 ? "s" : ""}
-                </Badge>
-            )}
-
-            {isExpanded && (
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                        setIsExpanded(false)
-                        onSearchChange("")
-                    }}
-                    className="h-8 px-2 text-muted-foreground"
-                    aria-label="Close search"
-                >
-                    <X className="w-4 h-4" aria-hidden />
-                </Button>
-            )}
-        </div>
-    )
+  return isExpanded || searchTerm ? (
+    <div className="flex items-center gap-2 max-sm:w-full">
+      <Input
+        placeholder="Search events"
+        aria-label="Search events"
+        value={searchTerm}
+        onChange={e => onSearchChange(e.target.value)}
+        onKeyDown={e => { if (e.key === "Escape") close() }}
+        className="sm:w-44"
+        autoFocus
+      />
+      <span className="whitespace-nowrap text-sm text-muted-foreground" role="status">{matchCount} {matchCount === 1 ? "match" : "matches"}</span>
+      <Button variant="ghost" size="icon" onClick={close} aria-label="Close search"><X /></Button>
+    </div>
+  ) : (
+    <Button variant="outline" size="icon" ref={trigger} onClick={() => setIsExpanded(true)} aria-label="Search events"><Search /></Button>
+  )
 }

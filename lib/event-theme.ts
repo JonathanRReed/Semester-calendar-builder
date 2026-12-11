@@ -14,7 +14,7 @@ const EVENT_TOKEN: Record<EventVisualKey, string> = {
   inperson: "--event-inperson", // gold
   online: "--event-online", // iris
   exam: "--event-exam", // love
-  study: "--event-study", // rose
+  study: "--event-study", // foam
 }
 
 const DATE_TOKEN: Record<ImportantDate["type"], string> = {
@@ -38,8 +38,8 @@ export interface EventVisual {
 export function eventVisual(type: string): EventVisual {
   const token = EVENT_TOKEN[(type as EventVisualKey)] ?? EVENT_TOKEN.inperson
   return {
-    bg: `linear-gradient(135deg, ${mix(token, 14)} 0%, ${mix(token, 7)} 100%)`,
-    border: mix(token, 30),
+    bg: `color-mix(in srgb, var(${token}) 22%, var(--card))`,
+    border: mix(token, 43),
     accent: `var(${token})`,
     glow: mix(token, 32),
   }

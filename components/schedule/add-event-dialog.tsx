@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { FieldError } from "./field-error"
 import { toast } from "sonner"
 import type { ScheduleEvent, CourseEvent, StudyBlock, DayOfWeek } from "@/types/schedule"
 import { DAYS } from "@/lib/constants"
@@ -72,7 +72,7 @@ function DayButton({
       type="button"
       onClick={onClick}
       className={`
-        px-3 py-2 text-sm font-medium rounded-md transition-all duration-200 relative
+        px-0 py-2 text-sm font-medium rounded-md transition-all duration-200 relative
         ${isSelected
           ? hasConflict
             ? "bg-destructive/20 text-destructive border-2 border-destructive"
@@ -91,8 +91,10 @@ function DayButton({
 }
 
 export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existingEvents = [], prefill, onCloseAutoFocus }: AddEventDialogProps) {
-  const [eventType, setEventType] = useState<EventTypeOption>("study")
-  const [formData, setFormData] = useState<FormData>(INITIAL_FORM)
+  const [eventType, setEventType] = useState<EventTypeOption>("course")
+  const [formData, setFormData] = useState<FormData>(() =>
+    prefill ? { ...INITIAL_FORM, selectedDays: [prefill.day], startCT: prefill.startCT, endCT: prefill.endCT } : INITIAL_FORM,
+  )
 
   useEffect(() => {
     if (isOpen && prefill) {
@@ -109,7 +111,10 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
   const trimmedInstructor = formData.instructor.trim()
   const parsedCredits = formData.credits ? parseInt(formData.credits, 10) : undefined
 
-  const canAttemptSubmit = trimmedTitle.length > 0 && formData.selectedDays.length > 0
+  const timeError = formData.startCT && formData.endCT
+    ? timeRangeProblem(formData.startCT, formData.endCT, { allowAsync: false })
+    : null
+  const canAttemptSubmit = trimmedTitle.length > 0 && formData.selectedDays.length > 0 && !timeError
 
   const conflicts = useMemo(() => {
     if (!formData.startCT || !formData.endCT || formData.selectedDays.length === 0) {
@@ -127,7 +132,7 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
 
   const resetForm = () => {
     setFormData(INITIAL_FORM)
-    setEventType("study")
+    setEventType("course")
   }
 
   const toggleDay = (day: DayOfWeek) => {
@@ -259,31 +264,28 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
     <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>Add New Event</DialogTitle>
-          <DialogDescription>
-            Select multiple days to create recurring events (e.g., Mon/Wed/Fri class).
-          </DialogDescription>
+          <DialogTitle>Add event</DialogTitle>
+          <DialogDescription className="sr-only">Select all the days this event repeats.</DialogDescription>
         </DialogHeader>
-
         <form className="space-y-4" onSubmit={handleSubmit}>
-          <div>
-            <Label id="event-type-label">Event Type</Label>
-            <Select
-              value={eventType}
-              onValueChange={(value: EventTypeOption) => {
-                setEventType(value)
-              }}
-            >
-              <SelectTrigger aria-labelledby="event-type-label">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="study">Study Block</SelectItem>
-                <SelectItem value="course">Course</SelectItem>
-              </SelectContent>
-            </Select>
+          <div role="group" aria-label="Event type" className="event-options grid grid-cols-4 gap-1">
+            {(["inperson", "online", "study", "exam"] as const).map(type => (
+              <button
+                type="button"
+                key={type}
+                aria-pressed={(eventType === "study" ? "study" : formData.courseType) === type}
+                onClick={() => {
+                  setEventType(type === "study" ? "study" : "course")
+                  if (type !== "study") setFormData(prev => ({ ...prev, courseType: type }))
+                }}
+              >
+                {type === "inperson" ? "In person" : type === "online" ? "Online" : type === "study" ? "Study" : "Exam"}
+              </button>
+            ))}
           </div>
-
+          {eventType === "course" && formData.courseType === "exam" && (
+            <p className="text-sm text-muted-foreground">Exams here appear on the weekly grid only. For calendar export, add the exam under Important dates.</p>
+          )}
           <div>
             <Label htmlFor="title">Title</Label>
             <Input
@@ -296,15 +298,8 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
           </div>
 
           <div>
-            <Label className="mb-2 block">
-              Days
-              {formData.selectedDays.length > 1 && (
-                <span className="text-xs text-muted-foreground ml-2">
-                  ({formData.selectedDays.length} days selected — will create recurring events)
-                </span>
-              )}
-            </Label>
-            <div className="flex flex-wrap gap-2">
+            <p id="meeting-days" className="mb-1.5 text-sm">Meeting days</p>
+            <div className="meeting-days grid grid-cols-7 gap-1" role="group" aria-labelledby="meeting-days">
               {DAYS.map((day) => (
                 <DayButton
                   key={day}
@@ -321,7 +316,7 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
             <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-sm">
               <AlertTriangle className="w-4 h-4 text-destructive mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-medium text-destructive">Schedule Conflict Detected</p>
+                <p className="font-medium text-destructive">Schedule conflict</p>
                 <p className="text-muted-foreground text-xs mt-1">
                   {conflicts.map((c, i) => (
                     <span key={i}>
@@ -334,56 +329,39 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
             </div>
           )}
 
-          {eventType === "course" && (
-            <div>
-              <Label htmlFor="course-type">Course Type</Label>
-              <Select
-                value={formData.courseType}
-                onValueChange={(value: "inperson" | "online" | "exam") =>
-                  setFormData((prev) => ({ ...prev, courseType: value }))
-                }
-              >
-                <SelectTrigger id="course-type">
-                  <SelectValue placeholder="Select type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="inperson">In-person</SelectItem>
-                  <SelectItem value="online">Online</SelectItem>
-                  <SelectItem value="exam">Exam</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="start-time">Start Time</Label>
+              <Label htmlFor="start-time">Start time</Label>
               <Input
                 id="start-time"
                 type="time"
                 value={formData.startCT}
                 onChange={(e) => setFormData((prev) => ({ ...prev, startCT: e.target.value }))}
-                step="900"
+                required
               />
             </div>
 
             <div>
-              <Label htmlFor="end-time">End Time</Label>
+              <Label htmlFor="end-time">End time</Label>
               <Input
                 id="end-time"
+                aria-invalid={!!timeError}
+                aria-describedby={timeError ? "add-time-error" : undefined}
                 type="time"
                 value={formData.endCT}
                 onChange={(e) => setFormData((prev) => ({ ...prev, endCT: e.target.value }))}
-                step="900"
+                required
               />
             </div>
           </div>
 
+          <FieldError message={timeError} id="add-time-error" />
+
           {eventType === "course" && (
             <>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-2">
                 <div>
-                  <Label htmlFor="course-code">Course Code</Label>
+                  <Label htmlFor="course-code">Course code</Label>
                   <Input
                     id="course-code"
                     value={formData.courseCode}
@@ -414,24 +392,26 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
                 </div>
               </div>
 
-              <div>
-                <Label htmlFor="course-location">Location</Label>
-                <Input
-                  id="course-location"
-                  value={formData.location}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, location: e.target.value }))}
-                  placeholder="Room/building"
-                />
-              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="course-location">Location</Label>
+                  <Input
+                    id="course-location"
+                    value={formData.location}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, location: e.target.value }))}
+                    placeholder="Room/building"
+                  />
+                </div>
 
-              <div>
-                <Label htmlFor="course-instructor">Instructor</Label>
-                <Input
-                  id="course-instructor"
-                  value={formData.instructor}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, instructor: e.target.value }))}
-                  placeholder="Instructor name"
-                />
+                <div>
+                  <Label htmlFor="course-instructor">Instructor</Label>
+                  <Input
+                    id="course-instructor"
+                    value={formData.instructor}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, instructor: e.target.value }))}
+                    placeholder="Instructor name"
+                  />
+                </div>
               </div>
             </>
           )}
@@ -455,8 +435,8 @@ export function AddEventDialog({ isOpen, onClose, onAdd, onAddMultiple, existing
             </Button>
             <Button type="submit" disabled={!canAttemptSubmit} aria-disabled={!canAttemptSubmit}>
               {formData.selectedDays.length > 1
-                ? `Add to ${formData.selectedDays.length} Days`
-                : "Add Event"}
+                ? `Add to ${formData.selectedDays.length} days`
+                : "Add event"}
             </Button>
           </DialogFooter>
         </form>

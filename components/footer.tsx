@@ -1,6 +1,6 @@
-import { SOCIAL_LINKS, LOGO_ASSETS } from '@/lib/assets'
-import Image from 'next/image'
+import React from 'react'
 import Link from 'next/link'
+import { SOCIAL_LINKS, LOGO_ASSETS } from '@/lib/assets'
 
 const FOOTER_LINKS = [
     { href: '/about/', label: 'About' },
@@ -12,15 +12,18 @@ const FOOTER_LINKS = [
     { href: 'https://dev-tools.helloworldfirm.com', label: 'Simple Dev Tools' },
 ] as const
 
-export function Footer() {
+export const Footer = React.memo(function Footer() {
     return (
         <footer className="glass-card mt-8 p-4 text-center text-xs text-muted-foreground space-y-4">
             <Link href="/" className="inline-block">
-                <Image
+                {/* eslint-disable-next-line @next/next/no-img-element -- static export has images.unoptimized=true */}
+                <img
                     src={LOGO_ASSETS.footer}
                     alt="Semester Calendar Builder"
                     width={200}
                     height={67}
+                    loading="lazy"
+                    decoding="async"
                     className="mx-auto h-8 w-auto opacity-80 hover:opacity-100 transition-opacity"
                 />
             </Link>
@@ -54,4 +57,4 @@ export function Footer() {
             </nav>
         </footer>
     )
-}
+})

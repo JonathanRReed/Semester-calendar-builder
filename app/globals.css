@@ -71,12 +71,12 @@
   --rp-highlight-high: #cecacd;
 
   --background: var(--rp-base);
-  --foreground: var(--rp-text);
-  --card: var(--rp-surface);
+  --foreground: #393550;
+  --card: #fffdf9;
   --card-foreground: var(--rp-text);
   --popover: var(--rp-overlay);
   --popover-foreground: var(--rp-text);
-  --primary: var(--rp-love);
+  --primary: #933c5c;
   --primary-foreground: #fffaf3;
   --secondary: var(--rp-highlight-low);
   --secondary-foreground: var(--rp-text);
@@ -85,9 +85,9 @@
   --muted-foreground: #686486;
   /* Dawn iris (#907aa9) taken 60% toward Dawn text: iris-colored small text at 4.5:1. */
   --iris-text: #6e628c;
-  --accent: var(--rp-rose);
+  --accent: #8a4366;
   --accent-foreground: #fffaf3;
-  --destructive: var(--rp-love);
+  --destructive: #a83243;
   --destructive-foreground: #fffaf3;
   --border: color-mix(in srgb, var(--rp-highlight-high), transparent 20%);
   --input: color-mix(in srgb, var(--rp-highlight-med), transparent 30%);
@@ -115,7 +115,7 @@
   --shadow-lg: 0 8px 20px color-mix(in srgb, var(--rp-highlight-high), transparent 30%),
     0 20px 48px color-mix(in srgb, var(--rp-muted), transparent 78%);
 
-  --event-study: var(--rp-rose);
+  --event-study: var(--rp-foam);
   --event-inperson: var(--rp-gold);
   --event-online: var(--rp-iris);
   --event-exam: var(--rp-love);
@@ -190,7 +190,7 @@
   --shadow-lg: 0 10px 30px color-mix(in srgb, var(--rp-overlay), transparent 58%),
     0 28px 64px color-mix(in srgb, var(--rp-highlight-high), transparent 84%);
 
-  --event-study: var(--rp-rose);
+  --event-study: var(--rp-foam);
   --event-inperson: var(--rp-gold);
   --event-online: var(--rp-iris);
   --event-exam: var(--rp-love);
@@ -412,10 +412,7 @@
     min-width: 44px;
   }
 
-  .text-xs {
-    font-size: 0.7rem;
-    line-height: 1rem;
-  }
+
 }
 
 /* ============================================
@@ -552,24 +549,6 @@ select:focus-visible {
     0 0 8px color-mix(in srgb, var(--rp-foam), transparent 75%);
 }
 
-/* Noise Texture Overlay - Premium matte finish */
-body::before {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-}
-
-.dark body::before {
-  opacity: 0.035;
-}
-
 /* ============================================
    ENHANCED HOVER STATES
    ============================================ */
@@ -687,10 +666,26 @@ body::before {
 
 @media print {
 
-  /* Disable noise overlay for print */
-  body::before {
-    display: none !important;
+  @page { margin: 0.35in; }
+  :root, :root.dark {
+    --background: white;
+    --card: white;
+    --foreground: #171423;
+    --muted-foreground: #37374a;
+    --border: #cbcbd4;
+    --secondary: #f4f4f6;
+    color-scheme: light;
+    print-color-adjust: exact;
   }
+  .planner-width { width: 100% !important; }
+  main.planner-width > div { display: block; }
+  .week-sheet { zoom: 0.82; }
+  .week-sheet .event-card { font-size: 11px; padding-inline: 3px; }
+  .week-sheet .event-card > span:first-child { font-size: 12px; }
+  .week-sheet .event-card > span:first-child > span { white-space: normal; overflow-wrap: anywhere; }
+  .open-week svg { display: none; }
+  .week-sheet [data-png-scroll-region] { overflow: visible; }
+  aside { margin-top: 1rem; }
 
   /* Disable transitions for print */
   *,
@@ -712,12 +707,202 @@ body::before {
     border-color: #ccc !important;
   }
 
-  button,
-  .cursor-pointer {
+  button:not(.event-card, .time-slot, .open-week, [aria-label*="more overlapping events"]),
+  footer, [data-sonner-toaster], [data-resize-handle] {
     display: none !important;
   }
 
   #schedule-grid {
     page-break-inside: avoid;
   }
+}
+.planner-width {
+  width: min(96rem, 100% - clamp(1.5rem, 5vw, 5rem));
+  margin-inline: auto;
+}
+
+.first-week {
+  padding-block: clamp(1.25rem, 5vw, 5rem);
+}
+
+.example-sheet {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  box-shadow: 0 5px 0 var(--card), 0 6px 0 var(--border), 0 16px 32px -18px var(--rp-muted);
+}
+
+/* The example and the calendar mark share a pair of binding rings. */
+.example-sheet::before,
+.example-sheet::after {
+  content: "";
+  position: absolute;
+  top: -0.65rem;
+  width: 0.65rem;
+  height: 1.4rem;
+  border-radius: 1rem;
+  background: var(--primary);
+  box-shadow: 0 2px 0 var(--border);
+}
+.example-sheet::before { left: 18%; }
+.example-sheet::after { right: 18%; }
+
+.example-grid {
+  display: grid;
+  grid-template-columns: 3.25rem repeat(5, minmax(0, 1fr));
+  height: clamp(17rem, 27vw, 24rem);
+  margin: 2rem 0 1rem;
+  border-top: 1px solid var(--border);
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(100% / 9 - 1px), color-mix(in srgb, var(--border) 55%, transparent) calc(100% / 9 - 1px) calc(100% / 9));
+  font-size: .8rem;
+  text-align: center;
+}
+.example-grid strong {
+  position: absolute;
+  inset: -1.65rem 0 auto;
+}
+.example-grid span {
+  position: absolute;
+  inset-inline: 0;
+  padding-top: .25rem;
+  color: var(--muted-foreground);
+  font-size: .72rem;
+}
+.example-grid > div > div {
+  position: absolute;
+  inset-inline: 3px;
+  display: grid;
+  place-items: center;
+  border-left: 3px solid;
+  border-radius: .4rem;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.view-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--card);
+}
+.view-switch button, .event-filters button, .day-picker button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  cursor: pointer;
+  min-height: 2rem;
+  padding: 0 .65rem;
+  font-size: .875rem;
+  border-radius: .45rem;
+}
+.event-filters button > span {
+  width: .6rem;
+  height: .6rem;
+  border-radius: .2rem;
+}
+.day-picker button {
+  min-height: 3.25rem;
+  min-width: 0;
+  flex-direction: column;
+  padding: .25rem 0;
+  gap: .25rem;
+  font-weight: bold;
+}
+:is(.day-picker, .event-filters, .view-switch) button:hover { background: var(--muted); }
+:is(.day-picker, .view-switch) button[aria-pressed=true] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.event-filters button[aria-pressed=true] {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+.event-filters button:focus-visible, .event-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.time-slot { cursor: crosshair; }
+.event-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid;
+  border-left-width: 4px;
+  border-radius: .45rem;
+  padding: 0 .45rem;
+  font-size: .75rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.event-card > span:not(.sr-only) { flex: none; }
+.event-card > span:first-child { font-size: .875rem; }
+.event-card[data-density=full] { justify-content: start; padding-top: .5rem; gap: 3px; }
+.event-card[data-density=title] > span, .event-card.narrow > span { font-size: .69rem; line-height: 1.1; }
+.event-card.narrow { padding-inline: 2px; border-left-width: 2px; }
+.event-card:is([data-density=listed], [data-density=agenda]) { height: auto; padding-block: .4rem; }
+.event-card[data-density=agenda] { padding: .75rem; gap: .25rem; font-size: .875rem; }
+.event-card[data-density=agenda] > span:first-child { font-size: 1rem; }
+.event-card.conflict { outline: 2px solid var(--destructive); outline-offset: -2px; }
+.event-card:hover { box-shadow: inset 0 0 0 1px var(--foreground); }
+[data-png-capture] .week-navigation button { display: none; }
+
+[data-slot=dialog-content] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-slot=dialog-header] { text-align: left; padding-right: 2rem; }
+[data-slot=dialog-title] { font-size: 1.35rem; line-height: 1.15; font-weight: 700; }
+[data-slot=dialog-close] { display: grid; place-items: center; }
+[data-slot=dialog-content] label:has(+ input, + button, + textarea) { margin-bottom: .45rem; }
+[data-slot=dialog-content] [data-slot=select-trigger] { width: 100%; }
+[data-slot=dropdown-menu-item] { gap: .65rem; padding: .65rem; cursor: pointer; }
+
+@media (max-width: 640px) {
+  .first-week { padding-top: .5rem; padding-bottom: 2rem; }
+  .example-grid { grid-template-columns: 2.5rem repeat(5, minmax(0, 1fr)); font-size: .66rem; }
+  .example-grid span { font-size: .62rem; }
+  .example-grid > div > div { inset-inline: 2px; }
+  .event-filters { gap: 0; justify-content: space-between; }
+  .event-filters button { padding: 0 .35rem; gap: .25rem; font-size: .8rem; min-height: 44px; }
+  .view-switch button { min-height: 38px; }
+  [data-slot=dialog-content] { padding: 1rem; }
+  [data-slot=dialog-close] { top: .4rem; right: .4rem; }
+  [data-slot=dialog-content] :is(input:not([type=checkbox]), textarea) { font-size: 1rem; min-height: 44px; }
+  [data-slot=dropdown-menu-item] { min-height: 44px; }
+}
+
+.event-options button {
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  padding-block: .5rem;
+  cursor: pointer;
+  font-size: .875rem;
+}
+.event-options button[aria-pressed=true] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.meeting-days button { min-width: 0; cursor: pointer; }
+@media (max-width: 640px) {
+  [data-slot=dialog-content] { width: calc(100% - 1rem); }
+  [data-slot=tabs-list] { height: auto; width: 100%; }
+  [data-slot=tabs-trigger] { padding-inline: 0; font-size: .75rem; }
+  [data-slot=tabs-trigger] svg { display: none; }
+}
+@media (max-width: 360px) {
+  .event-filters button { padding-inline: .15rem; }
+  .view-switch button { padding-inline: .4rem; }
+  .meeting-days button, .event-options button { font-size: .75rem; }
+  header [data-slot=dropdown-menu-trigger] { padding-inline: .4rem; }
 }

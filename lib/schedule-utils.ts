@@ -1,5 +1,5 @@
 import type { CourseEvent, StudyBlock, ScheduleEvent, ImportantDate, DayOfWeek, ScheduleMetadata, SemesterDates } from "@/types/schedule"
-import { validateSchedule } from "./schedule-schema"
+import { validateSchedule } from "./schedule-storage-schema"
 
 const MINUTES_PER_HOUR = 60
 const BACKUP_REMINDER_DAYS = 7
@@ -121,15 +121,14 @@ export function getEventDuration(event: ScheduleEvent): number {
   return end - start
 }
 
-export function getCampusStatus(events: ScheduleEvent[], day: string): "ON CAMPUS" | "campus optional" | "off campus" {
-  const dayEvents = events.filter((event) => event.day === day)
-  const inPersonCount = dayEvents.filter(
-    (event) => "type" in event && (event.type === "inperson" || event.type === "exam"),
-  ).length
-
-  if (inPersonCount >= 2) return "ON CAMPUS"
-  if (inPersonCount === 1) return "campus optional"
-  return "off campus"
+export function campusCounts(events: ScheduleEvent[]): Record<DayOfWeek, number> {
+  const counts = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 }
+  for (const event of events) {
+    if ((event.type === "inperson" || event.type === "exam") && Object.hasOwn(counts, event.day)) {
+      counts[event.day as DayOfWeek]++
+    }
+  }
+  return counts
 }
 
 // getEventColor removed in favor of semantic tokens and per-component styling
