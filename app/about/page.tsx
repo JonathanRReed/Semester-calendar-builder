@@ -28,7 +28,7 @@ export default function AboutPage() {
         <p className="text-sm text-muted-foreground">Updated April 21, 2026</p>
         <div className="space-y-4 text-base leading-7 text-muted-foreground">
           <p>
-            Semester Calendar Builder is a free academic planner by Jonathan Reed. Build a weekly class schedule, add
+            Semester Calendar Builder is a free academic planner by Jonathan R. Reed. Build a weekly class schedule, add
             study blocks and important dates, switch to a full semester view, and export the plan when it is done.
           </p>
           <p>

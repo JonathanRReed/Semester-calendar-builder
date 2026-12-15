@@ -34,19 +34,19 @@ const jsonLdSchema = {
   inLanguage: 'en-US',
   creator: {
     '@type': 'Person',
-    name: 'Jonathan Reed',
-    alternateName: 'Jonathan R Reed',
-    url: 'https://jonathanrreed.com',
+    name: 'Jonathan R. Reed',
+    alternateName: 'Jonathan Reed',
+    url: SOCIAL_LINKS.website,
   },
 }
 
 export const metadata: Metadata = {
-  title: 'Semester Calendar Builder by Jonathan R Reed',
-  description: 'Semester Calendar Builder by Jonathan R Reed helps students lay out classes, time blocks and deadlines in a clean visual calendar.',
+  title: 'Semester Calendar Builder by Jonathan R. Reed',
+  description: 'Build a weekly class schedule, check for conflicts, and export your semester to a calendar file. Your schedule stays in this browser. No account required.',
   keywords: ['semester calendar', 'class schedule builder', 'student planner', 'academic calendar', 'course scheduler', 'study planner', 'college schedule', 'university timetable', 'semester planner', 'course schedule builder'],
-  authors: [{ name: 'Jonathan Reed' }],
-  creator: 'Jonathan Reed',
-  publisher: 'Jonathan Reed',
+  authors: [{ name: 'Jonathan R. Reed', url: SOCIAL_LINKS.website }],
+  creator: 'Jonathan R. Reed',
+  publisher: 'Jonathan R. Reed',
   generator: 'Next.js',
   metadataBase: new URL('https://semesterbuild.jonathanrreed.com'),
   alternates: {
@@ -67,8 +67,8 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: '/',
-    title: 'Semester Calendar Builder | Course planning app by Jonathan R Reed',
-    description: 'Semester Calendar Builder by Jonathan R Reed helps students lay out classes, time blocks and deadlines in a clean visual calendar.',
+    title: 'Semester Calendar Builder by Jonathan R. Reed',
+    description: 'Build a weekly class schedule, check for conflicts, and export your semester to a calendar file. Your schedule stays in this browser. No account required.',
     siteName: 'Semester Calendar Builder',
     images: [
       { ...SOCIAL_CARD },
@@ -76,10 +76,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Semester Calendar Builder | Course planning app by Jonathan R Reed',
-    description: 'Semester Calendar Builder by Jonathan R Reed helps students lay out classes, time blocks and deadlines in a clean visual calendar.',
     images: [{ url: SOCIAL_CARD.url, width: SOCIAL_CARD.width, height: SOCIAL_CARD.height, alt: SOCIAL_CARD.alt }],
-    creator: '@jonathanreed',
   },
   robots: {
     index: true,

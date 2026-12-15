@@ -5,14 +5,14 @@ import { SOCIAL_CARD } from '@/lib/social-card'
 
 export const metadata: Metadata = {
   title: 'Support | Semester Calendar Builder',
-  description: 'Contact Jonathan Reed about Semester Calendar Builder, student schedule planning, academic calendar workflows, bug reports, and product feedback.',
+  description: 'Contact Jonathan R. Reed about Semester Calendar Builder, student schedule planning, academic calendar workflows, bug reports, and product feedback.',
   alternates: {
     canonical: '/contact/',
   },
   openGraph: {
     url: '/contact/',
     title: 'Support | Semester Calendar Builder',
-    description: 'Contact Jonathan Reed about Semester Calendar Builder, student schedule planning, academic calendar workflows, bug reports, and product feedback.',
+    description: 'Contact Jonathan R. Reed about Semester Calendar Builder, student schedule planning, academic calendar workflows, bug reports, and product feedback.',
     images: [
       { ...SOCIAL_CARD },
     ],
@@ -28,7 +28,7 @@ export default function ContactPage() {
         <p className="text-sm text-muted-foreground">Updated April 21, 2026</p>
         <div className="space-y-4 text-base leading-7 text-muted-foreground">
           <p>
-            Questions, bug reports, and feature requests go through Jonathan Reed's main website.
+            Questions, bug reports, and feature requests go through Jonathan R. Reed's main website.
           </p>
           <p>
             For a bug, name the browser and device, the steps that led to it, whether the schedule was blank or already
@@ -46,7 +46,7 @@ export default function ContactPage() {
           </p>
         </div>
         <nav className="flex flex-wrap gap-4 text-sm">
-          <a className="underline underline-offset-4" href="https://jonathanrreed.com/contact/">Contact Jonathan Reed</a>
+          <a className="underline underline-offset-4" href="https://jonathanrreed.com/contact/">Contact Jonathan R. Reed</a>
           <Link className="underline underline-offset-4" href="/">Open the planner</Link>
           <Link className="underline underline-offset-4" href="/privacy/">Privacy</Link>
         </nav>

@@ -7,19 +7,19 @@
   <!-- Main page - Semester Calendar Builder -->
   <url>
     <loc>https://semesterbuild.jonathanrreed.com/</loc>
-    <lastmod>2026-12-11</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://semesterbuild.jonathanrreed.com/about/</loc>
-    <lastmod>2026-08-04</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
     <loc>https://semesterbuild.jonathanrreed.com/contact/</loc>
-    <lastmod>2026-08-04</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
