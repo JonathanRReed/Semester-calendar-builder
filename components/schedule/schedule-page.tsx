@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react"
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react"
 import { Plus, CircleHelp, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -164,8 +164,6 @@ export default function SchedulePage() {
 
   // Load data on mount. Saved arrays come back exactly as written (see loadInitialSchedule).
   const loadedRef = useRef<StoredSchedule | null>(null)
-  // The pending autosave, so a restore that has already written storage can cancel it.
-  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     const saved = loadInitialSchedule()
     loadedRef.current = saved
@@ -176,8 +174,8 @@ export default function SchedulePage() {
     setIsLoaded(true)
   }, [])
 
-  // Auto-save when data changes (debounced) — surface storage failures instead of losing data silently.
-  useEffect(() => {
+  // Save each committed change before a reload can discard it.
+  useLayoutEffect(() => {
     if (!isLoaded) return
     // Nothing to save until something changes after loading.
     const loaded = loadedRef.current
@@ -192,40 +190,13 @@ export default function SchedulePage() {
     }
     // After the first change every state is saved, including an Undo back to the loaded one.
     loadedRef.current = null
-    if (isLoaded) {
-      const timeoutId = setTimeout(() => {
-        autosaveTimerRef.current = null
-        // Pass semesterDates explicitly so React state is the source of truth (fixes
-        // undo-after-reset, where the stored value would otherwise stay null).
-        const result = saveScheduleData(courses, studyBlocks, importantDates, semesterDates)
-        if (!result.ok && result.quotaExceeded) {
-          toast.error("Couldn't save — browser storage is full or blocked", {
-            description: "Download a backup from Export so you don't lose your changes.",
-          })
-        }
-      }, 500)
-      autosaveTimerRef.current = timeoutId
-      return () => {
-        clearTimeout(timeoutId)
-        if (autosaveTimerRef.current === timeoutId) autosaveTimerRef.current = null
-      }
+    const result = saveScheduleData(courses, studyBlocks, importantDates, semesterDates)
+    if (!result.ok && result.quotaExceeded) {
+      toast.error("Couldn't save — browser storage is full or blocked", {
+        description: "Download a backup from Export so you don't lose your changes.",
+      })
     }
   }, [courses, studyBlocks, importantDates, semesterDates, isLoaded])
-
-  // Keep in sync if the schedule is edited in another tab.
-  useEffect(() => {
-    if (!isLoaded) return
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== "schedule-data" || e.newValue == null) return
-      const latest = loadScheduleData()
-      setCourses(latest.courses)
-      setStudyBlocks(latest.studyBlocks)
-      setImportantDates(latest.importantDates)
-      setSemesterDates(latest.semesterDates)
-    }
-    window.addEventListener("storage", onStorage)
-    return () => window.removeEventListener("storage", onStorage)
-  }, [isLoaded])
 
   // ---- Undo: in-session snapshot stack ----
   // A ref mirror of state so captureUndo() can stay stable (safe inside useCallback handlers).
@@ -236,6 +207,25 @@ export default function SchedulePage() {
 
   const undoStackRef = useRef<StoredSchedule[]>([])
   const [canUndo, setCanUndo] = useState(false)
+
+  // Keep in sync if the schedule is edited in another tab.
+  useEffect(() => {
+    if (!isLoaded) return
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "schedule-data" || e.newValue == null) return
+      const latest = loadScheduleData()
+      // The stored schedule replaces the snapshots that Undo would restore.
+      undoStackRef.current = []
+      setCanUndo(false)
+      loadedRef.current = latest
+      setCourses(latest.courses)
+      setStudyBlocks(latest.studyBlocks)
+      setImportantDates(latest.importantDates)
+      setSemesterDates(latest.semesterDates)
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [isLoaded])
 
   const captureUndo = useCallback(() => {
     undoStackRef.current.push({ ...stateRef.current })
@@ -440,12 +430,6 @@ export default function SchedulePage() {
   const handleRestoreBackup = useCallback((restored: StoredSchedule) => {
     const result = writeRestoredSchedule(restored)
     if (!result.ok) return false
-    // A save set before the restore would write the old schedule over it. Cancel it now,
-    // before React renders, because the restored state is never saved again.
-    if (autosaveTimerRef.current !== null) {
-      clearTimeout(autosaveTimerRef.current)
-      autosaveTimerRef.current = null
-    }
     captureUndo()
     // Storage already holds exactly this schedule, so the autosave has nothing to write.
     revealDay()
